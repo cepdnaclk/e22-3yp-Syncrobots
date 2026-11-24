@@ -1,0 +1,220 @@
+import { useEffect, useRef, useState } from 'react';
+import type {
+  FleetEvent,
+  RobotDerivedMetrics,
+  RobotSnapshot,
+  SystemStatus,
+  TelemetrySnapshotFrame,
+} from '../types';
+
+const DEFAULT_WS_URL =
+  import.meta.env.VITE_WS_URL ||
+  `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.hostname || 'localhost'}:8000/ws/telemetry`;
+
+const MAX_HISTORY = 32;
+const MAX_EVENTS = 200;
+const COMMIT_INTERVAL_MS = 50; // 20 FPS React commit cap via rAF
+
+const INITIAL_SYSTEM: SystemStatus = {
+  services: {
+    hardware_gateway: false,
+    swarm_brain: false,
+    app_service: false,
+  },
+  host_ip: 'detecting...',
+  ws_port: 8765,
+  udp_beacon_port: 4210,
+  udp_beacon_active: false,
+  counts: { total: 0, online: 0, stale: 0, disconnected: 0 },
+  uptime_s: 0,
+};
+
+export interface TelemetryStreamState {
+  wsConnected: boolean;
+  system: SystemStatus;
+  robots: RobotSnapshot[];
+  metrics: Record<string, RobotDerivedMetrics>;
+  events: FleetEvent[];
+  clearEvents: () => void;
+}
+
+export function useTelemetryStream(wsUrl: string = DEFAULT_WS_URL): TelemetryStreamState {
+  const [wsConnected, setWsConnected] = useState(false);
+  const [system, setSystem] = useState<SystemStatus>(INITIAL_SYSTEM);
+  const [robots, setRobots] = useState<RobotSnapshot[]>([]);
+  const [metrics, setMetrics] = useState<Record<string, RobotDerivedMetrics>>({});
+  const [events, setEvents] = useState<FleetEvent[]>([]);
+
+  // High-frequency WebSocket buffers held outside React render cycles
+  const pendingFrameRef = useRef<TelemetrySnapshotFrame | null>(null);
+  const dirtyFrameRef = useRef(false);
+  const pendingEventsRef = useRef<FleetEvent[] | null>(null);
+  const derivedRef = useRef<Record<string, RobotDerivedMetrics>>({});
+  const prevTicksRef = useRef<Record<string, { left: number; right: number; seq: number }>>({});
+
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let closedByCleanup = false;
+    let rafId = 0;
+    let lastCommitTs = 0;
+
+    const updateDerived = (robotMap: Record<string, RobotSnapshot>) => {
+      for (const [id, snap] of Object.entries(robotMap)) {
+        let entry = derivedRef.current[id];
+        if (!entry) {
+          entry = {
+            accelMagHistory: [],
+            gyroZHistory: [],
+            leftDeltaTicks: 0,
+            rightDeltaTicks: 0,
+          };
+          derivedRef.current[id] = entry;
+        }
+
+        const prev = prevTicksRef.current[id];
+        const isNewPacket = !prev || prev.seq !== snap.seq;
+
+        if (isNewPacket && snap.imu) {
+          const { ax, ay, az } = snap.imu.accel;
+          const mag = Math.sqrt(ax * ax + ay * ay + az * az);
+          entry.accelMagHistory.push(Number(mag.toFixed(2)));
+          if (entry.accelMagHistory.length > MAX_HISTORY) {
+            entry.accelMagHistory.shift();
+          }
+
+          entry.gyroZHistory.push(Number(snap.imu.gyro.gz.toFixed(2)));
+          if (entry.gyroZHistory.length > MAX_HISTORY) {
+            entry.gyroZHistory.shift();
+          }
+        }
+
+        if (snap.encoders) {
+          if (prev && isNewPacket) {
+            entry.leftDeltaTicks = snap.encoders.left_ticks - prev.left;
+            entry.rightDeltaTicks = snap.encoders.right_ticks - prev.right;
+          } else if (snap.status !== 'ONLINE') {
+            entry.leftDeltaTicks = 0;
+            entry.rightDeltaTicks = 0;
+          }
+          prevTicksRef.current[id] = {
+            left: snap.encoders.left_ticks,
+            right: snap.encoders.right_ticks,
+            seq: snap.seq,
+          };
+        }
+      }
+    };
+
+    const commitLoop = (now: number) => {
+      if (now - lastCommitTs >= COMMIT_INTERVAL_MS) {
+        if (dirtyFrameRef.current && pendingFrameRef.current) {
+          const frame = pendingFrameRef.current;
+          dirtyFrameRef.current = false;
+          setSystem(frame.system);
+          const sorted = Object.values(frame.robots).sort((a, b) =>
+            a.assigned_id.localeCompare(b.assigned_id)
+          );
+          setRobots(sorted);
+          const clonedMetrics: Record<string, RobotDerivedMetrics> = {};
+          for (const [k, v] of Object.entries(derivedRef.current)) {
+            clonedMetrics[k] = {
+              accelMagHistory: [...v.accelMagHistory],
+              gyroZHistory: [...v.gyroZHistory],
+              leftDeltaTicks: v.leftDeltaTicks,
+              rightDeltaTicks: v.rightDeltaTicks,
+            };
+          }
+          setMetrics(clonedMetrics);
+          lastCommitTs = now;
+        }
+
+        if (pendingEventsRef.current && pendingEventsRef.current.length > 0) {
+          const incoming = pendingEventsRef.current;
+          pendingEventsRef.current = [];
+          setEvents((prev) => [...prev, ...incoming].slice(-MAX_EVENTS));
+          lastCommitTs = now;
+        }
+      }
+      rafId = window.requestAnimationFrame(commitLoop);
+    };
+
+    rafId = window.requestAnimationFrame(commitLoop);
+
+    const connect = () => {
+      if (closedByCleanup) return;
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch {
+        reconnectTimer = window.setTimeout(connect, 1500);
+        return;
+      }
+
+      ws.onopen = () => {
+        setWsConnected(true);
+      };
+
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'init') {
+            if (msg.snapshot) {
+              updateDerived(msg.snapshot.robots || {});
+              pendingFrameRef.current = msg.snapshot;
+              dirtyFrameRef.current = true;
+            }
+            if (Array.isArray(msg.recent_events)) {
+              setEvents(msg.recent_events.slice(-MAX_EVENTS));
+            }
+          } else if (msg.type === 'telemetry_snapshot') {
+            updateDerived(msg.robots || {});
+            pendingFrameRef.current = msg as TelemetrySnapshotFrame;
+            dirtyFrameRef.current = true;
+          } else if (msg.type === 'fleet_event' && msg.event) {
+            if (!pendingEventsRef.current) {
+              pendingEventsRef.current = [];
+            }
+            pendingEventsRef.current.push(msg.event as FleetEvent);
+          }
+        } catch {
+          // Ignore malformed frames
+        }
+      };
+
+      ws.onclose = () => {
+        setWsConnected(false);
+        setSystem((prev) => ({
+          ...prev,
+          services: {
+            hardware_gateway: false,
+            swarm_brain: false,
+            app_service: false,
+          },
+          udp_beacon_active: false,
+        }));
+        if (!closedByCleanup) {
+          reconnectTimer = window.setTimeout(connect, 1500);
+        }
+      };
+
+      ws.onerror = () => {
+        ws?.close();
+      };
+    };
+
+    connect();
+
+    return () => {
+      closedByCleanup = true;
+      window.cancelAnimationFrame(rafId);
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
+      ws?.close();
+    };
+  }, [wsUrl]);
+
+  const clearEvents = () => setEvents([]);
+
+  return { wsConnected, system, robots, metrics, events, clearEvents };
+}
