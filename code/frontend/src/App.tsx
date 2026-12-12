@@ -1,18 +1,26 @@
 import React, { useState } from 'react';
-import { Radio } from 'lucide-react';
+import { Radio, Search } from 'lucide-react';
 import { AnalyticsPanel } from './components/AnalyticsPanel';
 import { EventLogDrawer } from './components/EventLogDrawer';
-import { DashboardTab, HeaderBar } from './components/HeaderBar';
+import { FleetKpiStrip } from './components/FleetKpiStrip';
+import { HeaderBar } from './components/HeaderBar';
 import { RobotCard } from './components/RobotCard';
+import { type DashboardTab, Sidebar } from './components/Sidebar';
+import { TopologyView } from './components/TopologyView';
 import { useTelemetryStream } from './hooks/useTelemetryStream';
+import type { RobotStatus } from './types';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
+type StatusFilter = 'ALL' | RobotStatus;
 
 export const App: React.FC = () => {
   const { wsConnected, system, robots, metrics, events, clearEvents } =
     useTelemetryStream();
   const [eventLogOpen, setEventLogOpen] = useState(true);
   const [activeTab, setActiveTab] = useState<DashboardTab>('live');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+  const [nodeSearch, setNodeSearch] = useState('');
 
   const handleStartRecording = async (name: string) => {
     await fetch(`${API_BASE}/api/sessions/start`, {
@@ -40,83 +48,141 @@ export const App: React.FC = () => {
     await fetch(`${API_BASE}/api/replay/stop`, { method: 'POST' });
   };
 
+  const filteredRobots = robots.filter((r) => {
+    if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
+    if (nodeSearch.trim()) {
+      const q = nodeSearch.trim().toLowerCase();
+      return (
+        r.assigned_id.toLowerCase().includes(q) ||
+        r.mac.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
-      <HeaderBar
-        wsConnected={wsConnected}
-        system={system}
+    <div className="flex min-h-screen bg-[#070B12] text-slate-100">
+      <Sidebar
         activeTab={activeTab}
         onChangeTab={setActiveTab}
-        eventLogOpen={eventLogOpen}
-        eventCount={events.length}
-        onToggleEventLog={() => setEventLogOpen((v) => !v)}
-        onStartRecording={handleStartRecording}
-        onStopRecording={handleStopRecording}
-        onStopReplay={handleStopReplay}
+        wsConnected={wsConnected}
+        system={system}
       />
 
-      <div className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col lg:flex-row">
-        <main className="flex-1 p-4 md:p-6">
-          {activeTab === 'analytics' ? (
-            <AnalyticsPanel
-              isReplaying={system.observability.mode === 'REPLAY'}
-              replaySessionId={system.observability.replay_session_id}
-              onStartReplay={handleStartReplay}
-              onStopReplay={handleStopReplay}
-            />
-          ) : (
-            <>
-              <div className="mb-4 flex items-center justify-between">
-                <div>
-                  <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-slate-400">
-                    {system.observability.mode === 'REPLAY'
-                      ? `Deterministic Replay Fleet (${system.observability.replay_session_id})`
-                      : 'Active Fleet Telemetry'}
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Cards appear automatically as ESP32 nodes discover the UDP beacon and register over WebSockets.
-                  </p>
-                </div>
-                <div className="font-mono text-xs text-slate-500 tabular-nums">
-                  {robots.length} registered {robots.length === 1 ? 'node' : 'nodes'}
-                </div>
-              </div>
-
-              {robots.length === 0 ? (
-                <div className="flex min-h-[360px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-900/30 p-8 text-center">
-                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
-                    <Radio className="h-6 w-6 animate-pulse" />
-                  </div>
-                  <h3 className="font-mono text-sm font-semibold text-slate-200">
-                    Listening for Swarm Nodes...
-                  </h3>
-                  <p className="mt-1.5 max-w-md text-xs text-slate-400">
-                    {wsConnected
-                      ? `Hardware Gateway is broadcasting UDP beacons on :${system.udp_beacon_port} (ws://${system.host_ip}:${system.ws_port}). Power on ESP32 robots or run scripts/mock_robots.py to populate live telemetry.`
-                      : 'Connecting to App Service at ws://localhost:8000/ws/telemetry. Make sure `docker compose up -d` and `python run_dev.py` are running.'}
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 2xl:grid-cols-3">
-                  {robots.map((robot) => (
-                    <RobotCard
-                      key={robot.assigned_id}
-                      robot={robot}
-                      derived={metrics[robot.assigned_id]}
-                    />
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </main>
-
-        <EventLogDrawer
-          open={eventLogOpen}
-          events={events}
-          onClose={() => setEventLogOpen(false)}
-          onClear={clearEvents}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <HeaderBar
+          wsConnected={wsConnected}
+          system={system}
+          activeTab={activeTab}
+          onChangeTab={setActiveTab}
+          eventLogOpen={eventLogOpen}
+          eventCount={events.length}
+          onToggleEventLog={() => setEventLogOpen((v) => !v)}
+          onStartRecording={handleStartRecording}
+          onStopRecording={handleStopRecording}
+          onStopReplay={handleStopReplay}
         />
+
+        <div className="flex flex-1 flex-col lg:flex-row">
+          <main className="cps-grid-bg flex-1 p-4 sm:p-6">
+            <div className="mx-auto max-w-[1600px] space-y-5">
+              {activeTab === 'analytics' ? (
+                <AnalyticsPanel
+                  isReplaying={system.observability.mode === 'REPLAY'}
+                  replaySessionId={system.observability.replay_session_id}
+                  onStartReplay={handleStartReplay}
+                  onStopReplay={handleStopReplay}
+                />
+              ) : activeTab === 'topology' ? (
+                <TopologyView robots={robots} />
+              ) : (
+                <>
+                  <FleetKpiStrip system={system} />
+
+                  {/* Fleet Filter & Search Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-[#0C121E]/85 px-4 py-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'ALL', label: `All (${robots.length})` },
+                          { id: 'ONLINE', label: `Online (${system.counts.online})` },
+                          { id: 'STALE', label: `Stale (${system.counts.stale})` },
+                          { id: 'DISCONNECTED', label: `Offline (${system.counts.disconnected})` },
+                        ] as const
+                      ).map((f) => (
+                        <button
+                          key={f.id}
+                          onClick={() => setStatusFilter(f.id)}
+                          className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
+                            statusFilter === f.id
+                              ? 'bg-sky-500/15 text-sky-200 ring-1 ring-sky-500/30'
+                              : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="relative w-full sm:w-64">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                      <input
+                        type="text"
+                        value={nodeSearch}
+                        onChange={(e) => setNodeSearch(e.target.value)}
+                        placeholder="Search node ID or MAC..."
+                        aria-label="Search fleet nodes"
+                        className="w-full rounded-xl border border-slate-800 bg-slate-950/70 py-1.5 pl-9 pr-3 text-xs text-slate-200 placeholder-slate-500 focus:border-sky-500/50 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {robots.length === 0 ? (
+                    <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-[#0C121E]/60 p-8 text-center">
+                      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-500/10 text-sky-400 ring-1 ring-sky-500/30">
+                        <Radio className="h-7 w-7 animate-pulse" />
+                      </div>
+                      <h3 className="text-base font-bold tracking-tight text-slate-100">
+                        Listening for Swarm Nodes
+                      </h3>
+                      <p className="mt-1.5 max-w-lg text-xs font-normal leading-relaxed text-slate-400">
+                        {wsConnected
+                          ? `Hardware Gateway is broadcasting UDP discovery beacons on port ${system.udp_beacon_port} (ws://${system.host_ip}:${system.ws_port}). Power on ESP32 robots or launch the mock swarm simulator to begin streaming.`
+                          : 'Connecting to App Service at ws://localhost:8000/ws/telemetry. Ensure Docker infrastructure and python run_dev.py are running.'}
+                      </p>
+                      {wsConnected && (
+                        <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-2 text-xs font-medium text-sky-300">
+                          python scripts/mock_robots.py --count 4 --rate 20
+                        </div>
+                      )}
+                    </div>
+                  ) : filteredRobots.length === 0 ? (
+                    <div className="rounded-2xl border border-slate-800/80 bg-[#0C121E]/60 p-10 text-center text-xs text-slate-400">
+                      No robot nodes match the selected filter or search query.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 2xl:grid-cols-3">
+                      {filteredRobots.map((robot) => (
+                        <RobotCard
+                          key={robot.assigned_id}
+                          robot={robot}
+                          derived={metrics[robot.assigned_id]}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </main>
+
+          <EventLogDrawer
+            open={eventLogOpen}
+            events={events}
+            onClose={() => setEventLogOpen(false)}
+            onClear={clearEvents}
+          />
+        </div>
       </div>
     </div>
   );

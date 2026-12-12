@@ -3,21 +3,15 @@ import {
   Activity,
   BarChart3,
   Circle,
-  Cpu,
-  ExternalLink,
-  Gauge,
-  Network,
   Radio,
-  Server,
+  Share2,
   Square,
   Terminal,
   Wifi,
   WifiOff,
-  Zap,
 } from 'lucide-react';
 import type { SystemStatus } from '../types';
-
-export type DashboardTab = 'live' | 'analytics';
+import type { DashboardTab } from './Sidebar';
 
 interface HeaderBarProps {
   wsConnected: boolean;
@@ -32,27 +26,20 @@ interface HeaderBarProps {
   onStopReplay: () => Promise<void>;
 }
 
-const ServicePill: React.FC<{ label: string; ok: boolean; icon: React.ReactNode }> = ({
-  label,
-  ok,
-  icon,
-}) => (
-  <div
-    className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-      ok
-        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-        : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-    }`}
-  >
-    <span
-      className={`h-1.5 w-1.5 rounded-full ${
-        ok ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]' : 'bg-rose-400'
-      }`}
-    />
-    {icon}
-    <span>{label}</span>
-  </div>
-);
+const TAB_TITLES: Record<DashboardTab, { title: string; subtitle: string }> = {
+  live: {
+    title: 'Active Fleet Telemetry',
+    subtitle: 'Live sensor streams, link health, and real-time pipeline latency',
+  },
+  topology: {
+    title: 'Swarm UWB Topology',
+    subtitle: 'Peer-to-peer DW3000 ranging mesh and pairwise distance matrix',
+  },
+  analytics: {
+    title: 'Session Analytics & Deterministic Replay',
+    subtitle: 'ClickHouse telemetry reports, A/B run comparisons, and offline playback',
+  },
+};
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
   wsConnected,
@@ -72,6 +59,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const obs = system.observability;
   const isRecording = obs.recording_active;
   const isReplay = obs.mode === 'REPLAY';
+  const meta = TAB_TITLES[activeTab];
 
   const handleToggleRec = async () => {
     setBusy(true);
@@ -88,237 +76,155 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
-      {/* Top Row: Brand, Tabs, Service Health, Network & Fleet Counts */}
-      <div className="mx-auto flex max-w-[1920px] flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-500/10 text-cyan-400">
-              <Activity className="h-4 w-4" />
-            </div>
-            <div>
-              <h1 className="font-mono text-sm font-bold tracking-wider text-slate-100">
-                SWARM CPS <span className="text-cyan-400">//</span> TELEMETRY
+    <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-[#090E17]/90 backdrop-blur-md">
+      <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
+        {/* Left: View Title & Mode Pill */}
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-sky-400 ring-1 ring-sky-500/30 lg:hidden">
+            <Activity className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <h1 className="truncate text-base font-bold tracking-tight text-slate-50">
+                {meta.title}
               </h1>
-              <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
-                <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-indigo-300 border border-indigo-500/30">
-                  IPC: {obs.ipc}
-                </span>
-                <span
-                  className={`rounded px-1.5 py-0.5 font-semibold border ${
-                    isReplay
-                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                  }`}
-                >
-                  {isReplay ? `REPLAY ${obs.replay_progress_pct.toFixed(0)}%` : 'LIVE'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Primary Navigation Tabs */}
-          <nav className="flex items-center rounded-lg border border-slate-800 bg-slate-900 p-0.5 font-mono text-xs">
-            <button
-              onClick={() => onChangeTab('live')}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors ${
-                activeTab === 'live'
-                  ? 'bg-cyan-500/20 text-cyan-200 font-semibold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Radio className="h-3.5 w-3.5" />
-              Live Fleet
-            </button>
-            <button
-              onClick={() => onChangeTab('analytics')}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors ${
-                activeTab === 'analytics'
-                  ? 'bg-cyan-500/20 text-cyan-200 font-semibold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <BarChart3 className="h-3.5 w-3.5" />
-              Analytics &amp; A/B
-            </button>
-          </nav>
-        </div>
-
-        {/* Backend Service Health */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <ServicePill
-            label="Gateway"
-            ok={wsConnected && system.services.hardware_gateway}
-            icon={<Network className="h-3 w-3" />}
-          />
-          <ServicePill
-            label="Brain"
-            ok={wsConnected && system.services.swarm_brain}
-            icon={<Cpu className="h-3 w-3" />}
-          />
-          <ServicePill
-            label="App"
-            ok={wsConnected && system.services.app_service}
-            icon={<Server className="h-3 w-3" />}
-          />
-          <ServicePill
-            label="ClickHouse"
-            ok={wsConnected && obs.clickhouse_connected}
-            icon={<Zap className="h-3 w-3" />}
-          />
-        </div>
-
-        {/* Network Discovery & Fleet Counts */}
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <div className="flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1 font-mono text-slate-300">
-            {wsConnected ? (
-              <Wifi className="h-3.5 w-3.5 text-cyan-400" />
-            ) : (
-              <WifiOff className="h-3.5 w-3.5 text-rose-400" />
-            )}
-            <span className="font-semibold text-slate-100">
-              {system.host_ip}:{system.ws_port}
-            </span>
-          </div>
-
-          <div
-            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono ${
-              system.udp_beacon_active
-                ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300'
-                : 'border-slate-800 bg-slate-900 text-slate-500'
-            }`}
-          >
-            <Radio
-              className={`h-3.5 w-3.5 ${
-                system.udp_beacon_active ? 'animate-pulse text-cyan-400' : 'text-slate-600'
-              }`}
-            />
-            <span>:{system.udp_beacon_port}</span>
-          </div>
-
-          <div className="flex items-center divide-x divide-slate-800 rounded-md border border-slate-800 bg-slate-900 font-mono">
-            <div className="flex items-center gap-1.5 px-2 py-1">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              <span className="text-slate-400">ON</span>
-              <span className="font-bold text-emerald-300 tabular-nums">
-                {system.counts.online}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 px-2 py-1">
-              <span className="h-2 w-2 rounded-full bg-amber-400" />
-              <span className="text-slate-400">STALE</span>
-              <span className="font-bold text-amber-300 tabular-nums">
-                {system.counts.stale}
-              </span>
-            </div>
-          </div>
-
-          <button
-            onClick={onToggleEventLog}
-            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-xs font-medium transition-colors ${
-              eventLogOpen
-                ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
-                : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-600'
-            }`}
-          >
-            <Terminal className="h-3.5 w-3.5" />
-            <span className="tabular-nums">{eventCount}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Bottom Row: Observability Telemetry & Session Recording Bar */}
-      <div className="border-t border-slate-800/80 bg-slate-900/60">
-        <div className="mx-auto flex max-w-[1920px] flex-wrap items-center justify-between gap-3 px-4 py-2 font-mono text-xs">
-          {/* Live Pipeline Latency & Throughput */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 text-slate-400">
-              <Gauge className="h-3.5 w-3.5 text-cyan-400" />
-              <span>E2E Latency:</span>
-              <span className="text-slate-200 tabular-nums">
-                p50 <strong className="text-cyan-300">{obs.p50_ms.toFixed(2)}</strong>
-              </span>
-              <span className="text-slate-200 tabular-nums">
-                p95 <strong className="text-amber-300">{obs.p95_ms.toFixed(2)}</strong>
-              </span>
-              <span className="text-slate-200 tabular-nums">
-                p99 <strong className="text-rose-300">{obs.p99_ms.toFixed(2)}</strong> ms
-              </span>
-            </div>
-
-            <div className="h-4 w-px bg-slate-800" />
-
-            <div className="text-slate-400 tabular-nums">
-              Throughput:{' '}
-              <strong className="text-emerald-300">{obs.throughput_pkt_s.toFixed(1)}</strong>{' '}
-              pkt/s
-            </div>
-
-            <div className="h-4 w-px bg-slate-800" />
-
-            <div className="text-slate-400 tabular-nums">
-              Dropped Seq:{' '}
-              <strong className={obs.dropped_seq_total > 0 ? 'text-rose-400' : 'text-slate-200'}>
-                {obs.dropped_seq_total}
-              </strong>
-            </div>
-
-            <a
-              href="http://localhost:3000"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded border border-orange-500/30 bg-orange-500/10 px-2 py-0.5 text-[11px] text-orange-300 hover:bg-orange-500/20"
-            >
-              Grafana
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          </div>
-
-          {/* Session Recording & Replay Stop Controls */}
-          <div className="flex flex-wrap items-center gap-2">
-            {isReplay && (
-              <button
-                onClick={() => void onStopReplay()}
-                className="flex items-center gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-tight ring-1 ${
+                  isReplay
+                    ? 'bg-amber-500/15 text-amber-300 ring-amber-500/30'
+                    : wsConnected
+                    ? 'bg-emerald-500/12 text-emerald-300 ring-emerald-500/30'
+                    : 'bg-rose-500/12 text-rose-300 ring-rose-500/30'
+                }`}
               >
-                <Square className="h-3 w-3 fill-current" />
-                Stop Replay
-              </button>
-            )}
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    isReplay
+                      ? 'animate-pulse bg-amber-400'
+                      : wsConnected
+                      ? 'bg-emerald-400'
+                      : 'bg-rose-400'
+                  }`}
+                />
+                {isReplay
+                  ? `Replay ${obs.replay_progress_pct.toFixed(0)}%`
+                  : wsConnected
+                  ? 'Live Stream'
+                  : 'Disconnected'}
+              </span>
+            </div>
+            <p className="hidden truncate text-xs font-normal text-slate-400 sm:block">
+              {meta.subtitle}
+            </p>
+          </div>
+        </div>
 
+        {/* Right: Connection Pill, Recording Controls & Event Drawer Toggle */}
+        <div className="flex items-center gap-2.5">
+          {isReplay && (
+            <button
+              onClick={() => void onStopReplay()}
+              className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 ring-1 ring-amber-500/40 transition-colors hover:bg-amber-500/25"
+            >
+              <Square className="h-3 w-3 fill-current" />
+              Stop Replay
+            </button>
+          )}
+
+          {/* Recording Bar */}
+          <div className="hidden items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-1 md:flex">
             {!isRecording && (
               <input
                 type="text"
                 value={sessionName}
                 onChange={(e) => setSessionName(e.target.value)}
                 placeholder="Session name (optional)"
-                className="w-44 rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                aria-label="Recording session name"
+                className="w-44 bg-transparent px-2.5 py-1 text-xs font-normal text-slate-200 placeholder-slate-500 focus:outline-none"
               />
             )}
-
             <button
               disabled={busy || !wsConnected || !obs.clickhouse_connected}
               onClick={() => void handleToggleRec()}
-              className={`flex items-center gap-1.5 rounded-md border px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-40 ${
+              className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
                 isRecording
-                  ? 'border-rose-500/60 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
-                  : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                  ? 'bg-rose-500/20 text-rose-200 ring-1 ring-rose-500/50 hover:bg-rose-500/30'
+                  : 'bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-500/40 hover:bg-emerald-500/25'
               }`}
             >
               {isRecording ? (
                 <>
-                  <Square className="h-3 w-3 fill-current" />
-                  Stop Recording ({obs.recording_session_name})
+                  <Square className="h-3 w-3 fill-current text-rose-400" />
+                  <span>Stop ({obs.recording_session_name})</span>
                 </>
               ) : (
                 <>
-                  <Circle className="h-3 w-3 fill-rose-400 text-rose-400" />
-                  Start Recording
+                  <Circle className="h-2.5 w-2.5 fill-rose-400 text-rose-400" />
+                  <span>Start Recording</span>
                 </>
               )}
             </button>
           </div>
+
+          {/* WS Status Pill */}
+          <div
+            title={`WebSocket Bridge (${system.host_ip}:${system.ws_port})`}
+            className="hidden items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-xs font-medium text-slate-300 xl:flex"
+          >
+            {wsConnected ? (
+              <Wifi className="h-3.5 w-3.5 text-sky-400" />
+            ) : (
+              <WifiOff className="h-3.5 w-3.5 text-rose-400" />
+            )}
+            <span className="tabular-nums">
+              {system.host_ip}:{system.ws_port}
+            </span>
+          </div>
+
+          {/* Event Log Toggle */}
+          <button
+            onClick={onToggleEventLog}
+            className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ring-1 ${
+              eventLogOpen
+                ? 'bg-sky-500/15 text-sky-200 ring-sky-500/40'
+                : 'bg-slate-900/80 text-slate-300 ring-slate-800 hover:ring-slate-700'
+            }`}
+          >
+            <Terminal className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Events</span>
+            <span className="rounded-md bg-slate-800/90 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-200">
+              {eventCount}
+            </span>
+          </button>
         </div>
+      </div>
+
+      {/* Mobile / Tablet Navigation Bar */}
+      <div className="flex items-center gap-1 border-t border-slate-800/80 px-4 py-2 lg:hidden">
+        {(
+          [
+            { id: 'live', label: 'Live Fleet', icon: Radio },
+            { id: 'topology', label: 'Topology', icon: Share2 },
+            { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => onChangeTab(tab.id)}
+              className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+                active
+                  ? 'bg-sky-500/15 text-sky-200 ring-1 ring-sky-500/30'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
     </header>
   );

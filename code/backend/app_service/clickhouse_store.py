@@ -378,7 +378,7 @@ class ClickHouseStore:
                     s.notes,
                     coalesce(t.row_count, 0) AS row_count,
                     coalesce(t.robot_count, 0) AS robot_count
-                FROM {CLICKHOUSE_DATABASE}.sessions FINAL AS s
+                FROM {CLICKHOUSE_DATABASE}.sessions AS s FINAL
                 LEFT JOIN (
                     SELECT
                         session_id,
