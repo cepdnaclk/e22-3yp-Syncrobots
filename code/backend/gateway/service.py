@@ -1,4 +1,4 @@
-"""Hardware Gateway process: UDP beacon, robot WebSocket server, and ZeroMQ publisher."""
+"""Hardware Gateway process: UDP beacon, robot WebSocket server, NATS JetStream + Protobuf publisher, Prometheus metrics."""
 
 from __future__ import annotations
 
@@ -7,33 +7,32 @@ import json
 import logging
 import signal
 import socket
-import sys
 import time
 from typing import Any
 
 import websockets
-import zmq
-import zmq.asyncio
+from nats.aio.client import Client as NATSClient
+from nats.aio.msg import Msg
+from nats.js import JetStreamContext
+from prometheus_client import Counter, Gauge, start_http_server
 from pydantic import ValidationError
 
-from backend.common.ipc import (
-    GATEWAY_PUB_ENDPOINT,
-    GATEWAY_REP_ENDPOINT,
-    TOPIC_GATEWAY_FLEET_EVENTS,
-    TOPIC_GATEWAY_TELEMETRY,
+from backend.common.nats_bus import (
+    GATEWAY_METRICS_PORT,
+    SUBJECT_EVENTS_PREFIX,
+    SUBJECT_GATEWAY_ADMIN,
+    SUBJECT_TELEMETRY_PREFIX,
     UDP_BEACON_INTERVAL_S,
     UDP_BEACON_PORT,
     WS_GATEWAY_HOST,
     WS_GATEWAY_PORT,
-    configure_asyncio_event_loop,
-    encode_zmq_message,
+    connect_nats,
 )
+from backend.common.proto_gen import swarm_pb2
 from backend.common.schemas import (
     AdminRequest,
     AdminResponse,
     FleetEventType,
-    GatewayFleetEventMessage,
-    GatewayTelemetryMessage,
     RobotRegisterAck,
     RobotRegisterRequest,
     RobotStatus,
@@ -52,6 +51,21 @@ logger = logging.getLogger("hardware_gateway")
 WATCHDOG_CHECK_INTERVAL_S = 0.100  # 100 ms
 STALE_TIMEOUT_S = 0.500  # 500 ms
 
+# Prometheus Metrics (:9101/metrics)
+GATEWAY_PACKETS_IN = Counter(
+    "gateway_packets_in_total",
+    "Total valid telemetry packets ingested from ESP32 robots",
+    ["assigned_id"],
+)
+GATEWAY_WS_CONNECTIONS = Gauge(
+    "gateway_ws_connections",
+    "Current number of open ESP32 robot WebSocket connections",
+)
+GATEWAY_UDP_BEACONS = Counter(
+    "gateway_udp_beacons_total",
+    "Total UDP discovery beacon rounds broadcast by Hardware Gateway",
+)
+
 
 class HardwareGatewayService:
     def __init__(self) -> None:
@@ -62,12 +76,8 @@ class HardwareGatewayService:
         self.udp_beacon_active: bool = False
         self.udp_beacons_sent: int = 0
 
-        self.zmq_ctx = zmq.asyncio.Context()
-        self.pub_socket = self.zmq_ctx.socket(zmq.PUB)
-        self.pub_socket.setsockopt(zmq.LINGER, 0)
-        self.rep_socket = self.zmq_ctx.socket(zmq.REP)
-        self.rep_socket.setsockopt(zmq.LINGER, 0)
-
+        self.nc: NATSClient | None = None
+        self.js: JetStreamContext | None = None
         self._stop_event = asyncio.Event()
         self._tasks: list[asyncio.Task[Any]] = []
 
@@ -79,24 +89,28 @@ class HardwareGatewayService:
         event_type: FleetEventType,
         record: RobotRecord,
         message: str,
-        last_seen_age_ms: float | None = None,
+        last_seen_age_ms: float = 0.0,
     ) -> None:
-        event = GatewayFleetEventMessage(
-            pc_monotonic_s=time.monotonic(),
-            pc_wall_ts=time.time(),
-            event_type=event_type,
+        if self.js is None:
+            return
+        ev = swarm_pb2.FleetEvent(
+            event_type=event_type.value,
             assigned_id=record.assigned_id,
             mac=record.mac,
-            status=record.status,
+            status=record.status.value,
             message=message,
-            last_seen_age_ms=last_seen_age_ms,
+            pc_wall_ts=time.time(),
+            last_seen_age_ms=float(last_seen_age_ms),
+            is_replay=False,
         )
-        await self.pub_socket.send_multipart(
-            encode_zmq_message(TOPIC_GATEWAY_FLEET_EVENTS, event)
-        )
+        subject = f"{SUBJECT_EVENTS_PREFIX}.{record.assigned_id}"
+        try:
+            await self.js.publish(subject, ev.SerializeToString())
+        except Exception as exc:
+            logger.debug("Failed to publish fleet event to %s: %s", subject, exc)
 
     async def _udp_beacon_loop(self) -> None:
-        """Broadcast gateway discovery beacon every 1.5s on UDP port 4210."""
+        """Broadcast gateway discovery beacon every 1.5s on UDP port 4210 (ESP32 compatible)."""
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -130,6 +144,7 @@ class HardwareGatewayService:
                             logger.warning("UDP broadcast to %s failed: %s", target, exc)
                             warned_targets.add(target)
                 self.udp_beacons_sent += 1
+                GATEWAY_UDP_BEACONS.inc()
                 try:
                     await asyncio.wait_for(
                         self._stop_event.wait(), timeout=UDP_BEACON_INTERVAL_S
@@ -187,56 +202,51 @@ class HardwareGatewayService:
             except asyncio.TimeoutError:
                 pass
 
-    async def _admin_rep_loop(self) -> None:
-        """Handle ZeroMQ REQ/REP health and status probes."""
-        while not self._stop_event.is_set():
-            try:
-                raw = await asyncio.wait_for(self.rep_socket.recv(), timeout=0.25)
-            except asyncio.TimeoutError:
-                continue
-            except zmq.ZMQError:
-                break
-
-            try:
-                req = AdminRequest.model_validate_json(raw)
-                if req.command in ("ping", "status", "health"):
-                    resp = AdminResponse(
-                        ok=True,
-                        service="hardware_gateway",
-                        status="ok",
-                        data={
-                            "host_ip": self.local_ip,
-                            "ws_port": WS_GATEWAY_PORT,
-                            "udp_beacon_port": UDP_BEACON_PORT,
-                            "udp_beacon_active": self.udp_beacon_active,
-                            "udp_beacons_sent": self.udp_beacons_sent,
-                            "uptime_s": round(
-                                time.monotonic() - self.started_at_monotonic, 1
-                            ),
-                            "counts": self.registry.counts(),
-                        },
-                    )
-                else:
-                    resp = AdminResponse(
-                        ok=False,
-                        service="hardware_gateway",
-                        status="unknown_command",
-                        error=f"Unsupported command: {req.command}",
-                    )
-            except Exception as exc:
+    async def _handle_admin_request(self, msg: Msg) -> None:
+        """Respond to NATS request-reply health/status probes."""
+        try:
+            req = AdminRequest.model_validate_json(msg.data)
+            if req.command in ("ping", "status", "health"):
+                resp = AdminResponse(
+                    ok=True,
+                    service="hardware_gateway",
+                    status="ok",
+                    data={
+                        "host_ip": self.local_ip,
+                        "ws_port": WS_GATEWAY_PORT,
+                        "udp_beacon_port": UDP_BEACON_PORT,
+                        "udp_beacon_active": self.udp_beacon_active,
+                        "udp_beacons_sent": self.udp_beacons_sent,
+                        "metrics_port": GATEWAY_METRICS_PORT,
+                        "uptime_s": round(
+                            time.monotonic() - self.started_at_monotonic, 1
+                        ),
+                        "counts": self.registry.counts(),
+                    },
+                )
+            else:
                 resp = AdminResponse(
                     ok=False,
                     service="hardware_gateway",
-                    status="error",
-                    error=str(exc),
+                    status="unknown_command",
+                    error=f"Unsupported command: {req.command}",
                 )
+        except Exception as exc:
+            resp = AdminResponse(
+                ok=False,
+                service="hardware_gateway",
+                status="error",
+                error=str(exc),
+            )
 
-            await self.rep_socket.send(resp.model_dump_json().encode("utf-8"))
+        if msg.reply and self.nc is not None:
+            await self.nc.publish(msg.reply, resp.model_dump_json().encode("utf-8"))
 
     async def _handle_robot_ws(self, websocket: Any) -> None:
-        """Handle a single ESP32 robot WebSocket lifecycle."""
+        """Handle a single ESP32 robot WebSocket lifecycle (100% backward compatible)."""
         record: RobotRecord | None = None
         remote = getattr(websocket, "remote_address", ("?", 0))
+        GATEWAY_WS_CONNECTIONS.inc()
 
         try:
             # Step 1: Registration handshake
@@ -266,20 +276,24 @@ class HardwareGatewayService:
                 FleetEventType.RECONNECTED if is_reconnect else FleetEventType.REGISTERED
             )
             action_text = "reconnected" if is_reconnect else "connected"
-            msg = f"MAC {record.mac} {action_text} -> Assigned {record.assigned_id}"
-            logger.info(msg)
-            await self._publish_fleet_event(event_type, record, msg, last_seen_age_ms=0.0)
+            msg_text = f"MAC {record.mac} {action_text} -> Assigned {record.assigned_id}"
+            logger.info(msg_text)
+            await self._publish_fleet_event(event_type, record, msg_text, last_seen_age_ms=0.0)
 
-            # Step 2: Live telemetry ingestion loop
+            # Step 2: Live telemetry ingestion loop -> Protobuf over NATS JetStream
             async for raw_msg in websocket:
+                t_gateway_ns = time.time_ns()
                 now_mono = time.monotonic()
                 now_wall = time.time()
                 try:
                     data = json.loads(raw_msg)
                     if not isinstance(data, dict):
                         continue
-                    # Support optional envelope {"type": "telemetry", "payload": {...}} or flat packet
-                    sensor_dict = data.get("payload") if isinstance(data.get("payload"), dict) else data
+                    sensor_dict = (
+                        data.get("payload")
+                        if isinstance(data.get("payload"), dict)
+                        else data
+                    )
                     sensor_payload = SensorPayload.model_validate(sensor_dict)
                 except (json.JSONDecodeError, ValidationError) as exc:
                     logger.debug(
@@ -290,6 +304,7 @@ class HardwareGatewayService:
                 was_not_online = record.status != RobotStatus.ONLINE
                 record.status = RobotStatus.ONLINE
                 rate_hz = record.record_packet(now_mono, now_wall, sensor_payload.seq)
+                GATEWAY_PACKETS_IN.labels(assigned_id=record.assigned_id).inc()
 
                 if was_not_online:
                     logger.info("%s recovered -> ONLINE", record.assigned_id)
@@ -300,52 +315,80 @@ class HardwareGatewayService:
                         last_seen_age_ms=0.0,
                     )
 
-                telemetry_msg = GatewayTelemetryMessage(
-                    pc_monotonic_s=now_mono,
-                    pc_wall_ts=now_wall,
+                envelope = swarm_pb2.TelemetryEnvelope(
+                    session_id="",
                     assigned_id=record.assigned_id,
                     mac=record.mac,
                     seq=sensor_payload.seq,
                     packet_rate_hz=rate_hz,
-                    payload=sensor_payload,
+                    imu=swarm_pb2.ImuData(
+                        ax=sensor_payload.imu.accel.ax,
+                        ay=sensor_payload.imu.accel.ay,
+                        az=sensor_payload.imu.accel.az,
+                        gx=sensor_payload.imu.gyro.gx,
+                        gy=sensor_payload.imu.gyro.gy,
+                        gz=sensor_payload.imu.gyro.gz,
+                    ),
+                    encoders=swarm_pb2.EncoderData(
+                        left_ticks=sensor_payload.encoders.left_ticks,
+                        right_ticks=sensor_payload.encoders.right_ticks,
+                        left_rpm=float(sensor_payload.encoders.left_rpm or 0.0),
+                        right_rpm=float(sensor_payload.encoders.right_rpm or 0.0),
+                        has_rpm=(
+                            sensor_payload.encoders.left_rpm is not None
+                            or sensor_payload.encoders.right_rpm is not None
+                        ),
+                    ),
+                    uwb_ranges=[
+                        swarm_pb2.UwbRange(
+                            target_id=r.target_id, distance_m=r.distance_m
+                        )
+                        for r in sensor_payload.uwb_ranges
+                    ],
+                    timestamps=swarm_pb2.PipelineTimestamps(
+                        t_gateway_ns=t_gateway_ns,
+                        t_brain_ns=0,
+                        t_app_ns=0,
+                    ),
+                    is_replay=False,
                 )
-                await self.pub_socket.send_multipart(
-                    encode_zmq_message(TOPIC_GATEWAY_TELEMETRY, telemetry_msg)
-                )
+
+                subject = f"{SUBJECT_TELEMETRY_PREFIX}.{record.assigned_id}"
+                if self.nc is not None:
+                    # Publishing to a JetStream-backed subject persists in SWARM_TELEMETRY
+                    # with sub-millisecond fire-and-forget latency.
+                    await self.nc.publish(subject, envelope.SerializeToString())
 
         except websockets.exceptions.ConnectionClosed:
             pass
         except Exception as exc:
             logger.exception("Error in robot connection %s: %s", remote, exc)
         finally:
+            GATEWAY_WS_CONNECTIONS.dec()
             if record is not None and record.websocket is websocket:
                 record.websocket = None
                 record.status = RobotStatus.DISCONNECTED
                 age_ms = round((time.monotonic() - record.last_seen_monotonic) * 1000.0, 1)
                 logger.info("%s (%s) disconnected", record.assigned_id, record.mac)
-                try:
-                    await self._publish_fleet_event(
-                        FleetEventType.DISCONNECTED,
-                        record,
-                        f"{record.assigned_id} disconnected",
-                        last_seen_age_ms=age_ms,
-                    )
-                except zmq.ZMQError:
-                    pass
+                await self._publish_fleet_event(
+                    FleetEventType.DISCONNECTED,
+                    record,
+                    f"{record.assigned_id} disconnected",
+                    last_seen_age_ms=age_ms,
+                )
 
     async def run(self) -> None:
-        self.pub_socket.bind(GATEWAY_PUB_ENDPOINT)
-        self.rep_socket.bind(GATEWAY_REP_ENDPOINT)
-        logger.info(
-            "ZeroMQ PUB bound at %s, REP bound at %s",
-            GATEWAY_PUB_ENDPOINT,
-            GATEWAY_REP_ENDPOINT,
-        )
+        # Expose Prometheus metrics on :9101/metrics
+        start_http_server(GATEWAY_METRICS_PORT)
+        logger.info("Prometheus metrics exposed on :%d/metrics", GATEWAY_METRICS_PORT)
+
+        self.nc, self.js = await connect_nats(name="hardware_gateway")
+        await self.nc.subscribe(SUBJECT_GATEWAY_ADMIN, cb=self._handle_admin_request)
+        logger.info("Connected to NATS JetStream (admin subject: %s)", SUBJECT_GATEWAY_ADMIN)
 
         self._tasks = [
             asyncio.create_task(self._udp_beacon_loop(), name="udp-beacon"),
             asyncio.create_task(self._watchdog_loop(), name="watchdog"),
-            asyncio.create_task(self._admin_rep_loop(), name="admin-rep"),
         ]
 
         async with websockets.serve(
@@ -368,14 +411,12 @@ class HardwareGatewayService:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
-        self.pub_socket.close(linger=0)
-        self.rep_socket.close(linger=0)
-        self.zmq_ctx.term()
+        if self.nc is not None:
+            await self.nc.drain()
         logger.info("Hardware Gateway stopped cleanly.")
 
 
 def main() -> None:
-    configure_asyncio_event_loop()
     service = HardwareGatewayService()
 
     async def _runner() -> None:
@@ -392,10 +433,7 @@ def main() -> None:
         await service.run()
 
     try:
-        if sys.platform == "win32":
-            asyncio.run(_runner(), loop_factory=asyncio.SelectorEventLoop)
-        else:
-            asyncio.run(_runner())
+        asyncio.run(_runner())
     except KeyboardInterrupt:
         pass
 

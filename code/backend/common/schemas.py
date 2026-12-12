@@ -78,62 +78,7 @@ class SensorPayload(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# ZeroMQ PUB/SUB IPC Schemas
-# ---------------------------------------------------------------------------
-
-
-class GatewayTelemetryMessage(BaseModel):
-    schema_version: int = SCHEMA_VERSION
-    topic: Literal["gateway.telemetry"] = "gateway.telemetry"
-    pc_monotonic_s: float
-    pc_wall_ts: float
-    assigned_id: str
-    mac: str
-    seq: int
-    packet_rate_hz: float
-    payload: SensorPayload
-
-
-class GatewayFleetEventMessage(BaseModel):
-    schema_version: int = SCHEMA_VERSION
-    topic: Literal["gateway.fleet_events"] = "gateway.fleet_events"
-    pc_monotonic_s: float
-    pc_wall_ts: float
-    event_type: FleetEventType
-    assigned_id: str
-    mac: str
-    status: RobotStatus
-    message: str
-    last_seen_age_ms: Optional[float] = None
-
-
-class RobotSnapshot(BaseModel):
-    assigned_id: str
-    mac: str
-    status: RobotStatus
-    last_seen_monotonic_s: float
-    last_seen_wall_ts: float
-    last_seen_age_ms: float
-    packet_rate_hz: float
-    seq: int = 0
-    imu: Optional[ImuReading] = None
-    encoders: Optional[EncoderReading] = None
-    uwb_ranges: list[UwbRangeReading] = Field(default_factory=list)
-
-
-class BrainStateMessage(BaseModel):
-    schema_version: int = SCHEMA_VERSION
-    topic: Literal["brain.state"] = "brain.state"
-    pc_monotonic_s: float
-    pc_wall_ts: float
-    robots: dict[str, RobotSnapshot] = Field(default_factory=dict)
-    online_count: int = 0
-    stale_count: int = 0
-    disconnected_count: int = 0
-
-
-# ---------------------------------------------------------------------------
-# ZeroMQ REQ/REP Control & Admin Schemas
+# NATS Request/Reply Control & Admin Schemas
 # ---------------------------------------------------------------------------
 
 

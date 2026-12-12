@@ -1,26 +1,25 @@
 """Placeholder interfaces for future Swarm Brain estimation, control, and safety modules.
 
-NOTE (Foundation & Telemetry Phase):
+NOTE (Systems & Telemetry Phase):
 No control math, Kalman filtering, or motor command generation is implemented yet.
-These clean interfaces establish the extension points for future milestones.
+These clean interfaces accept compiled Protobuf messages so future milestones drop in directly.
 """
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any
 
 import numpy as np
 
-from backend.common.schemas import GatewayTelemetryMessage, RobotSnapshot
+from backend.common.proto_gen import swarm_pb2
 
 
 class StateEstimator(ABC):
     """Future hook for IMU + Encoder + UWB sensor fusion / EKF state estimation."""
 
     @abstractmethod
-    def update(self, telemetry: GatewayTelemetryMessage) -> np.ndarray | None:
-        """Ingest a raw telemetry packet and return an estimated state vector (stub)."""
+    def update(self, telemetry: swarm_pb2.TelemetryEnvelope) -> np.ndarray | None:
+        """Ingest a raw Protobuf telemetry envelope and return an estimated state vector (stub)."""
 
 
 class FormationController(ABC):
@@ -28,7 +27,7 @@ class FormationController(ABC):
 
     @abstractmethod
     def compute_commands(
-        self, fleet_state: dict[str, RobotSnapshot]
+        self, fleet_state: dict[str, swarm_pb2.RobotState]
     ) -> dict[str, dict[str, float]]:
         """Compute velocity/motor commands from active fleet state (stub)."""
 
@@ -39,36 +38,36 @@ class SafetySupervisor(ABC):
     @abstractmethod
     def check_constraints(
         self,
-        fleet_state: dict[str, RobotSnapshot],
+        fleet_state: dict[str, swarm_pb2.RobotState],
         commands: dict[str, dict[str, float]],
     ) -> dict[str, dict[str, float]]:
         """Validate or clamp outgoing commands against safety invariants (stub)."""
 
 
 class PassThroughStateEstimator(StateEstimator):
-    """No-op pass-through stub for the Foundation & Telemetry phase."""
+    """No-op pass-through stub."""
 
-    def update(self, telemetry: GatewayTelemetryMessage) -> np.ndarray | None:
+    def update(self, telemetry: swarm_pb2.TelemetryEnvelope) -> np.ndarray | None:
         _ = telemetry
         return None
 
 
 class PassThroughFormationController(FormationController):
-    """No-op pass-through stub for the Foundation & Telemetry phase."""
+    """No-op pass-through stub."""
 
     def compute_commands(
-        self, fleet_state: dict[str, RobotSnapshot]
+        self, fleet_state: dict[str, swarm_pb2.RobotState]
     ) -> dict[str, dict[str, float]]:
         _ = fleet_state
         return {}
 
 
 class PassThroughSafetySupervisor(SafetySupervisor):
-    """No-op pass-through stub for the Foundation & Telemetry phase."""
+    """No-op pass-through stub."""
 
     def check_constraints(
         self,
-        fleet_state: dict[str, RobotSnapshot],
+        fleet_state: dict[str, swarm_pb2.RobotState],
         commands: dict[str, dict[str, float]],
     ) -> dict[str, dict[str, float]]:
         _ = fleet_state

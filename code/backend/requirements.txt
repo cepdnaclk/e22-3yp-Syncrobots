@@ -1,4 +1,8 @@
-pyzmq>=26.0.0
+nats-py>=2.9.0
+protobuf>=5.27.0
+grpcio-tools>=1.65.0
+clickhouse-connect>=0.8.0
+prometheus-client>=0.20.0
 pydantic>=2.6.0
 websockets>=13.0
 numpy>=1.26.0

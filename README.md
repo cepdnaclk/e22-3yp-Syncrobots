@@ -60,6 +60,46 @@ ESP-NOW broadcasts are unauthenticated by default. Each robot keeps a whitelist 
 
 E22 Group 20: E/22/044 - Nithika Bandara, E/22/135 - Thimira Dilshan, E/22/353 - Gayasha Sandeepa, E/22/421 - Tharindu Weerasinghe
 
+## Local Development Setup (Windows 11 Hybrid Stack)
+
+The platform runs **NATS JetStream**, **ClickHouse**, **Prometheus**, and **Grafana** in Docker while executing the three Python CPS services (`hardware_gateway`, `swarm_brain`, `app_service`) natively on Windows so LAN UDP discovery (`:4210`) and ESP32 WebSockets (`:8765`) work without Docker network friction.
+
+### 1. Start Local Infrastructure (Docker Desktop)
+From the repository root:
+```powershell
+docker compose up -d
+```
+Verify services:
+- **NATS JetStream:** `localhost:4222` (monitoring: `http://localhost:8222`)
+- **ClickHouse:** `http://localhost:8123` (database `swarm_cps` auto-initialized from `infra/clickhouse/init.sql`)
+- **Prometheus:** `http://localhost:9090`
+- **Grafana:** `http://localhost:3000` (auto-provisioned **Swarm CPS Pipeline Observability** dashboard, default `admin`/`admin` or anonymous admin)
+
+### 2. Start the 3 Native Python Services
+From `code/`:
+```powershell
+.\.venv\Scripts\Activate.ps1
+# (Optional) Recompile Protobuf bindings after editing backend/common/proto/swarm.proto
+python scripts\compile_protos.py
+
+# Launch hardware_gateway, swarm_brain, and app_service
+python run_dev.py
+```
+
+### 3. Run the Mock ESP32 Swarm Simulator (Optional, No Hardware Needed)
+In a second terminal from `code/`:
+```powershell
+.\.venv\Scripts\python.exe scripts\mock_robots.py --count 4 --rate 20
+```
+
+### 4. Start the React Operator Dashboard
+In a third terminal from `code/frontend/`:
+```powershell
+npm install
+npm run dev
+```
+Open `http://localhost:5173` for live telemetry, session recording, deterministic replay, and A/B ClickHouse analytics.
+
 ## License
 
 The theme is available as open source under the terms of the MIT License.

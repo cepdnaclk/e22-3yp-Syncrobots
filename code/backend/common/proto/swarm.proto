@@ -1,0 +1,91 @@
+syntax = "proto3";
+
+package swarm.cps.v1;
+
+// Monotonic/epoch nanosecond timestamps stamped at each process boundary
+// to measure exact hop-by-hop pipeline latency.
+message PipelineTimestamps {
+  int64 t_gateway_ns = 1;
+  int64 t_brain_ns = 2;
+  int64 t_app_ns = 3;
+}
+
+message ImuData {
+  double ax = 1;
+  double ay = 2;
+  double az = 3;
+  double gx = 4;
+  double gy = 5;
+  double gz = 6;
+}
+
+message EncoderData {
+  int64 left_ticks = 1;
+  int64 right_ticks = 2;
+  double left_rpm = 3;
+  double right_rpm = 4;
+  bool has_rpm = 5;
+}
+
+message UwbRange {
+  string target_id = 1;
+  double distance_m = 2;
+}
+
+// Published by hardware_gateway on `swarm.telemetry.<assigned_id>`
+// or by replay controller on `swarm.replay.telemetry.<assigned_id>`.
+message TelemetryEnvelope {
+  string session_id = 1;
+  string assigned_id = 2;
+  string mac = 3;
+  uint64 seq = 4;
+  double packet_rate_hz = 5;
+  ImuData imu = 6;
+  EncoderData encoders = 7;
+  repeated UwbRange uwb_ranges = 8;
+  PipelineTimestamps timestamps = 9;
+  bool is_replay = 10;
+}
+
+// Published by hardware_gateway on `swarm.events.<assigned_id>`.
+message FleetEvent {
+  string event_type = 1;
+  string assigned_id = 2;
+  string mac = 3;
+  string status = 4;
+  string message = 5;
+  double pc_wall_ts = 6;
+  double last_seen_age_ms = 7;
+  bool is_replay = 8;
+}
+
+message RobotState {
+  string assigned_id = 1;
+  string mac = 2;
+  string status = 3;
+  double last_seen_wall_ts = 4;
+  double last_seen_age_ms = 5;
+  double packet_rate_hz = 6;
+  uint64 seq = 7;
+  ImuData imu = 8;
+  EncoderData encoders = 9;
+  repeated UwbRange uwb_ranges = 10;
+  PipelineTimestamps timestamps = 11;
+  bool is_replay = 12;
+  bool has_imu = 13;
+  bool has_encoders = 14;
+}
+
+// Published by swarm_brain at 30 Hz on `swarm.brain.state`.
+message BrainStateSnapshot {
+  double pc_wall_ts = 1;
+  int64 t_brain_publish_ns = 2;
+  bool is_replay_mode = 3;
+  string active_session_id = 4;
+  int32 online_count = 5;
+  int32 stale_count = 6;
+  int32 disconnected_count = 7;
+  map<string, RobotState> robots = 8;
+  double avg_gateway_to_brain_ms = 9;
+  double last_loop_duration_ms = 10;
+}
