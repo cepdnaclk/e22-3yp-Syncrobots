@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 470" role="img" aria-labelledby="title desc">
+<title id="title">A swarm of three robots in formation</title><desc id="desc">A leader and two followers connected by ranging links.</desc>
+<defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#34475a" stroke-width="1"/></pattern></defs>
+<rect width="660" height="470" rx="18" fill="#172b3d"/><rect width="660" height="470" rx="18" fill="url(#grid)"/>
+<g fill="none" stroke="#ff947d" stroke-width="2" stroke-dasharray="6 8" opacity=".85"><path d="M330 108 175 330 491 330Z"/></g>
+<g fill="none" stroke="#83c8bf" opacity=".35"><circle cx="330" cy="108" r="76"/><circle cx="330" cy="108" r="110"/><circle cx="175" cy="330" r="75"/><circle cx="491" cy="330" r="75"/></g>
+<g font-family="monospace" font-size="12" fill="#b7c9cb"><text x="30" y="40">FORMATION / 01</text><text x="30" y="444">RELATIVE RANGING NETWORK</text><text x="535" y="444">UWB · SDS-TWR</text></g>
+<g><circle cx="330" cy="108" r="28" fill="#ff947d"/><circle cx="175" cy="330" r="28" fill="#b7ded4"/><circle cx="491" cy="330" r="28" fill="#b7ded4"/><g fill="#172b3d" font-family="monospace" font-size="15" font-weight="bold" text-anchor="middle"><text x="330" y="113">R0</text><text x="175" y="335">R1</text><text x="491" y="335">R2</text></g></g>
+<g fill="#d5e2df" font-family="monospace" font-size="12" text-anchor="middle"><text x="330" y="158">LEADER</text><text x="175" y="382">FOLLOWER</text><text x="491" y="382">FOLLOWER</text></g>
+</svg>

@@ -161,7 +161,7 @@ public:
             outRanges[1] = {"ROBOT_02", 1.50f + jitterB};
         }
 #else
-        // Replace with live DW3000 (BU03) ranging reads when wired
+        // Replace with live AiThinker BU-03 ranging reads when wired
         if (myId == "ROBOT_01") {
             outRanges[0] = {"ROBOT_02", 0.0f};
             outRanges[1] = {"ROBOT_03", 0.0f};

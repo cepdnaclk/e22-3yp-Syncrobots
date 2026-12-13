@@ -6,7 +6,7 @@
 
 ## 1. System Vision & Core Design Philosophy
 
-This platform is a local-first **Cyber-Physical System (CPS)** desktop application built to discover, monitor, record, replay, and analyze a swarm of low-cost ESP32-based mobile robots equipped with **MPU6050 6-DoF IMUs**, **dual magnetic wheel encoders**, and **DW3000 (BU03) Ultra-Wideband (UWB)** peer-to-peer ranging radios.
+This platform is a local-first **Cyber-Physical System (CPS)** desktop application built to discover, monitor, record, replay, and analyze a swarm of low-cost ESP32-based mobile robots equipped with **MPU6050 6-DoF IMUs**, **dual magnetic wheel encoders**, and **AiThinker BU-03 Ultra-Wideband (UWB)** peer-to-peer ranging radios.
 
 ### Two Core Architectural Decisions
 

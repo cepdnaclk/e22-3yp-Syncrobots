@@ -3,13 +3,13 @@ layout: home
 permalink: index.html
 
 # Please update this with your repository name and project title
-repository-name: eYY-3yp-Syncrobots
+repository-name: e22-3yp-Syncrobots
 title: Infrastructure-Free UWB Swarm Formation Control
 ---
 
 [comment]: # "This is the standard layout for the project, but you can clean this and use your own template"
 
-# Project Title
+# UWB Swarm Formation Control
 
 ---
 
@@ -71,9 +71,9 @@ All nodes use the same bill of materials, so any unit can act as the leader or a
 | Function | Component |
 |---|---|
 | Microcontroller | ESP32 NodeMCU (30-pin) |
-| UWB ranging | Decawave/Qorvo DWM1000 / DW3000 module (SPI) |
-| Heading | MPU6050 6-DoF IMU and N20 magnetic encoders |
-| Drive | 2 x N20 6 V gear motors, MX1508 dual motor driver |
+| UWB ranging | AiThinker BU-03 UWB sensor (SPI) |
+| Heading | MPU6050 6-DoF IMU + magnetic wheel encoders |
+| Drive | 2 x N20 6 V gear motors with encoders, MX1508 dual motor driver |
 | Chassis | 2-wheel round double-deck smart car chassis, 65 mm wheels |
 | Power | 3S 18650 pack, 3S BMS, LM2596 buck (6 V motor rail), Mini-360 buck (5 V logic rail) |
 | Level shifting | 4-channel 3.3 V to 5 V logic level converter |
@@ -86,7 +86,7 @@ The battery pack feeds the BMS, then a rocker switch, then two buck converters. 
 
 - **Firmware (ESP32):** UWB driver and SDS-TWR exchange, TDMA scheduler, Kalman filter, potential-field controller, unicycle mapping, motor PWM, and ESP-NOW with MAC whitelisting.
 - **Antenna delay calibration:** each UWB module is calibrated against a known distance before use.
-- **Base station:** a script that receives telemetry, writes CSV logs, and plots distance-tracking error and formation shape.
+- **Base station:** receives telemetry and logs distances, control errors, and battery voltage to CSV for analysis. NATS JetStream, ClickHouse, Prometheus, and Grafana run in Docker, while the `hardware_gateway`, `swarm_brain`, and `app_service` Python services run natively. A React operator dashboard provides live telemetry, session recording, replay, and analytics.
 
 ## Testing
 
@@ -105,13 +105,19 @@ The battery pack feeds the BMS, then a rocker switch, then two buck converters. 
 
 All items and costs
 
-| Item          | Quantity  | Unit Cost  | Total  |
-| ------------- |:---------:|:----------:|-------:|
-| Sample item   | 5         | 10 LKR     | 50 LKR |
+| Item | Model / Specification | Cost (LKR) |
+|---|---|---:|
+| Main Controller | ESP32-S3 DevKit-C | 6,400 |
+| Ranging Board | AiThinker BU-03 UWB Sensor | 52,000 |
+| IMU Sensor | MPU-6050 (6-DoF) | 2,400 |
+| Chassis & Motors | 2WD Kit + Encoders | 9,600 |
+| Motor Driver | TB6612FNG Dual H-Bridge | 800 |
+| Power System | 18650 + BMS + Buck | 6,000 |
+| **TOTAL** | | **77,200** |
 
 ## Conclusion
 
-What was achieved, future developments, commercialization plans
+The project aims to demonstrate low-cost, decentralized formation control using UWB ranging without external positioning infrastructure. Planned work includes UWB ranging and antenna delay calibration, filtering and scheduling, controller implementation, a leader and two-follower demonstration, telemetry, and evaluation of formation error.
 
 ## Links
 

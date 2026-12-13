@@ -34,7 +34,7 @@ All nodes use the same bill of materials, so any unit can act as the leader or a
 | Function | Component |
 |---|---|
 | Microcontroller | ESP32 NodeMCU (30-pin) |
-| UWB ranging | Decawave/Qorvo DWM1000 or DWM3000 module (SPI) |
+| UWB ranging | AiThinker BU-03 UWB sensor (SPI) |
 | Heading | MPU6050 6-DoF IMU + magnetic wheel encoders |
 | Drive | 2 x N20 6 V gear motors with encoders, MX1508 dual motor driver |
 | Chassis | 2-wheel round double-deck smart car chassis, 65 mm wheels |
@@ -43,7 +43,7 @@ All nodes use the same bill of materials, so any unit can act as the leader or a
 
 ## Roadmap
 
-- [ ] Finalize the UWB module choice and schematic
+- [ ] Finalize the UWB schematic
 - [ ] Single-link SDS-TWR ranging between two modules
 - [ ] Antenna delay calibration procedure
 - [ ] Kalman filter and TDMA scheduling

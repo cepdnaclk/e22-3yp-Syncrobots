@@ -105,7 +105,7 @@ class SwarmSimulator:
         return robot
 
     def _peer_ranges(self, robot: VirtualRobot, t: float) -> list[dict[str, Any]]:
-        """Generate realistic DW3000 (BU03) distances to up to 2 active peer robots."""
+        """Generate realistic AiThinker BU-03 distances to up to 2 active peer robots."""
         peers = [
             r
             for r in self.robots.values()

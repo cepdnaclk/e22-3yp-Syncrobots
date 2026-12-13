@@ -12,7 +12,7 @@ To understand this codebase without getting confused, first separate **the final
 In multi-robot ("swarm") research, getting 3–10 robots to drive together in a geometric shape (formation control) usually requires either **GPS** (which fails indoors) or **motion-capture cameras** like Vicon/OptiTrack (which cost tens of thousands of dollars and lock you into one lab room).
 
 The goal of this project ([README.md](../README.md), [docs/README.md](../docs/README.md)) is **infrastructure-free indoor formation control** using cheap, identical **ESP32 differential-drive robots** (~65 mm two-wheel chassis). Instead of cameras or GPS:
-1. Each robot carries an **Ultra-Wideband (UWB)** radio module (**DW3000 / BU03** or **DWM1000**) that measures the physical distance to neighbor robots using radio time-of-flight (**SDS-TWR**, Symmetric Double-Sided Two-Way Ranging).
+1. Each robot carries an **Ultra-Wideband (UWB)** radio module (**AiThinker BU-03 UWB sensor**) that measures the physical distance to neighbor robots using radio time-of-flight (**SDS-TWR**, Symmetric Double-Sided Two-Way Ranging).
 2. Each robot carries an **MPU6050 6-DoF IMU** (3-axis accelerometer + 3-axis gyroscope) and **magnetic quadrature wheel encoders** on its left and right N20 motors to estimate wheel speed and heading changes.
 3. Each follower robot tracks distances to **both** the global leader (`R_0`) and its immediate predecessor (`R_{i-1}`) to prevent *string instability* (where small speed errors amplify down a line of following robots, like traffic waves on a highway).
 
@@ -36,7 +36,7 @@ Therefore, what is built right now in `code/` and `infra/` is the **Cyber-Physic
 | **Deterministic Offline Replay (0.5x / 1x / 2x) into `swarm_brain`** | **Implemented** | [backend/app_service/replay.py](backend/app_service/replay.py), [backend/brain/service.py](backend/brain/service.py) |
 | **Interactive Virtual Swarm Simulator (no hardware needed)** | **Implemented** | [scripts/mock_robots.py](scripts/mock_robots.py) |
 | **React Operator Dashboard + Prometheus + Grafana Dashboards** | **Implemented** | [frontend/package.json](frontend/package.json), [docker-compose.yml](../docker-compose.yml) |
-| **Real DW3000 UWB ranging driver & TDMA slot scheduling** | **Not implemented yet** (placeholder `0.0f` in firmware) | [robot-firmware/include/sensors.h](robot-firmware/include/sensors.h) |
+| **Real AiThinker BU-03 UWB ranging driver & TDMA slot scheduling** | **Not implemented yet** (placeholder `0.0f` in firmware) | [robot-firmware/include/sensors.h](robot-firmware/include/sensors.h) |
 | **Kalman Filter, Formation Control Law, Safety Gating, Motor PWM** | **Not implemented yet** (clean abstract classes/stubs ready) | [backend/brain/stubs.py](backend/brain/stubs.py) |
 
 ---
@@ -382,6 +382,6 @@ Open **`http://localhost:5173`**. Confirm `Gateway`, `Brain`, `App`, and `ClickH
 5. **Submodules:** `software/Swarm-Mapper` and `software/Simulation (4 Robots)` require `git submodule update --init --recursive` to populate.
 
 ### Next Milestones (Where to Plug In New Features)
-1. **UWB Ranging & Motor Control (Firmware):** Integrate DW3000/DWM1000 SPI driver + SDS-TWR + TDMA slot scheduling inside `RobotSensors::readUwbRanges()`, add MX1508 PWM motor control, and parse incoming velocity/E-Stop JSON commands in `onWebSocketEvent()` with an on-robot timeout fail-safe.
+1. **UWB Ranging & Motor Control (Firmware):** Integrate AiThinker BU-03 SPI driver + SDS-TWR + TDMA slot scheduling inside `RobotSensors::readUwbRanges()`, add MX1508 PWM motor control, and parse incoming velocity/E-Stop JSON commands in `onWebSocketEvent()` with an on-robot timeout fail-safe.
 2. **Estimation, Formation Control & Safety (`backend/brain/`):** Implement concrete subclasses of `StateEstimator`, `FormationController`, and `SafetySupervisor` (replacing the pass-through stubs in `backend/brain/stubs.py`), add a `MotorCommand` message to `swarm.proto`, and validate them deterministically against recorded ClickHouse runs using Replay before driving physical robots.
 3. **2D Formation Canvas (`frontend/`):** Add an HTML5 `<canvas>` view driven by the existing `useRef` + `requestAnimationFrame` pattern to render estimated $(x, y, \theta)$ poses, UWB links, and formation tracking errors at 60 FPS.

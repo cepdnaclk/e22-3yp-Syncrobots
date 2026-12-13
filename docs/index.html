@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Syncrobots explores infrastructure-free UWB formation control for low-cost robot swarms at the University of Peradeniya.">
+  <title>Syncrobots — UWB Swarm Formation Control</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/main.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <nav class="nav wrap" aria-label="Main navigation">
+      <a class="brand" href="#home"><span class="brand-mark" aria-hidden="true">✳</span> sync<span>robots</span><small> / E22</small></a>
+      <button class="menu-toggle" aria-expanded="false" aria-controls="nav-links">Menu <span aria-hidden="true">☰</span></button>
+      <div class="nav-links" id="nav-links">
+        <a href="#about">The idea</a><a href="#architecture">Architecture</a><a href="#design">Design</a><a href="#testing">Testing</a><a href="#budget">Budget</a><a href="#team">Team</a>
+        <a class="nav-repo" href="https://github.com/cepdnaclk/e22-3yp-Syncrobots">GitHub ↗</a>
+      </div>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero" id="home">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="dot"></span> CO3060 / COMPUTER SYSTEMS DESIGN PROJECT</p>
+          <h1>Moving together,<br><em>measuring apart.</em></h1>
+          <p class="hero-lead">A low-cost robot swarm exploring formation control with ultra-wideband ranging. No cameras, markers, motion capture, or GPS required.</p>
+          <div class="hero-actions"><a class="button button-primary" href="#architecture">Explore the system <span>↗</span></a><a class="text-link" href="https://github.com/cepdnaclk/e22-3yp-Syncrobots">View the repository ↗</a></div>
+          <div class="hero-meta"><span>UNIVERSITY OF PERADENIYA</span><span>GROUP 20 / E22</span></div>
+        </div>
+        <div class="hero-art"><img src="assets/images/formation.svg" alt="Diagram of a leader and two followers connected by ranging links"><div class="art-caption"><span>FIG. 01 / FORMATION TOPOLOGY</span><span>● &nbsp;CONCEPT</span></div></div>
+      </div>
+    </section>
+    <div class="fact-strip"><div class="wrap facts"><div><strong>UWB</strong><span>Relative distance sensing</span></div><div><strong>2 links</strong><span>Per follower to leader &amp; predecessor</span></div><div><strong>20 Hz</strong><span>Target ranging refresh rate</span></div><div><strong>On board</strong><span>Decentralized control</span></div></div></div>
+    <section class="section wrap intro" id="about">
+      <div><p class="eyebrow">01 / THE IDEA</p><h2>Robots that find their place.</h2></div>
+      <div class="intro-copy"><p class="large-copy">Formation control should be accessible beyond laboratories equipped with expensive positioning systems.</p><p>Syncrobots investigates how a swarm can hold a commanded formation in an ordinary indoor space. Each follower measures its distance to both the leader and its immediate predecessor, a topology intended to reduce oscillations that can grow along a simple leader-follower chain.</p><p>Potential applications include warehouse logistics, precision agriculture, environmental monitoring, and search and rescue.</p></div>
+    </section>
+    <section class="section architecture" id="architecture"><div class="wrap">
+      <div class="section-heading"><div><p class="eyebrow">02 / SOLUTION ARCHITECTURE</p><h2>From distance<br>to direction.</h2></div><p>The planned formation controller combines local ranging and heading estimates. A separate platform discovers robots, streams telemetry, and supports analysis.</p></div>
+      <div class="steps"><article><span>01</span><h3>Range</h3><p>SDS-TWR measures inter-robot distances without synchronized clocks. A 50 ms TDMA frame schedules the ranging slots.</p></article><article><span>02</span><h3>Filter</h3><p>A planned one-dimensional extended Kalman filter will smooth raw range measurements and multipath noise.</p></article><article><span>03</span><h3>Decide</h3><p>The planned potential-field controller will combine filtered distances with heading from the IMU and wheel encoders.</p></article><article><span>04</span><h3>Move</h3><p>Planned unicycle mapping will convert controller output into wheel commands for each differential-drive robot.</p></article></div>
+      <div class="architecture-note"><span>↳ &nbsp; CONTROL CONCEPT</span><p>Decentralized formation control is the project goal. The platform currently provides state aggregation; state estimation, formation control, and safety supervision are stubs awaiting implementation.</p></div>
+      <div class="platform-architecture">
+        <div class="platform-heading"><div><p class="eyebrow">PLATFORM / DATA FLOW</p><h3>From the swarm to the screen.</h3></div><p>A local-first platform separates robot communication, fleet state, and operator services into independent processes.</p></div>
+        <ol class="platform-flow" aria-label="Telemetry data flow"><li>ESP32 or mock robots</li><li>Hardware gateway</li><li>NATS JetStream</li><li>Swarm brain</li><li>App service</li><li>Operator dashboard</li></ol>
+        <div class="platform-grid">
+          <article><span>01 / CONNECT</span><h4>Hardware gateway</h4><p>Discovers robots over UDP, accepts WebSocket telemetry, tracks connection health, and publishes robot data and fleet events.</p></article>
+          <article><span>02 / AGGREGATE</span><h4>Swarm brain</h4><p>Consumes telemetry and publishes fleet snapshots at 30 Hz. Its estimator, controller, and safety supervisor are extension points for future work.</p></article>
+          <article><span>03 / EXPLORE</span><h4>App service &amp; dashboard</h4><p>Provides the API and live dashboard, records telemetry in ClickHouse, and replays recorded sessions for analysis and comparison.</p></article>
+          <article><span>04 / OBSERVE</span><h4>Infrastructure</h4><p>NATS carries Protobuf messages between services; Prometheus and Grafana monitor pipeline health. Docker runs infrastructure while Python services run natively.</p></article>
+        </div>
+        <a class="architecture-link" href="https://github.com/cepdnaclk/e22-3yp-Syncrobots/blob/main/code/ARCHITECTURE.md">Read the full architecture guide ↗</a>
+      </div>
+    </div></section>
+    <section class="section wrap" id="design"><div class="section-heading"><div><p class="eyebrow">03 / HARDWARE &amp; SOFTWARE</p><h2>Built to work<br>as a swarm.</h2></div><p>Each robot uses the same hardware, so any unit can act as a leader or follower.</p></div>
+      <div class="design-grid"><article class="design-panel"><div class="panel-label">01 / ON THE ROBOT <span>↗</span></div><h3>Compact by design.</h3><ul class="component-list"><li><span>Controller</span><strong>ESP32 NodeMCU</strong></li><li><span>Ranging</span><strong>AiThinker BU-03 UWB sensor</strong></li><li><span>Heading</span><strong>MPU6050 + wheel encoders</strong></li><li><span>Drive</span><strong>N20 motors + MX1508</strong></li><li><span>Power</span><strong>3S 18650 pack + BMS</strong></li></ul></article><article class="design-panel panel-dark"><div class="panel-label">02 / AT THE BASE STATION <span>↗</span></div><h3>See the bigger picture.</h3><p>Robot telemetry supports analysis of distance, control error, and battery voltage. The development stack brings together the services and tools needed to observe the system.</p><div class="tags"><span>Python services</span><span>NATS JetStream</span><span>ClickHouse</span><span>Prometheus</span><span>Grafana</span><span>React</span></div><a href="https://github.com/cepdnaclk/e22-3yp-Syncrobots#local-development-setup-windows-11-hybrid-stack">Explore the development setup ↗</a></article></div>
+    </section>
+    <section class="section testing" id="testing"><div class="wrap"><div class="section-heading"><div><p class="eyebrow">04 / EVALUATION</p><h2>Measure what<br>matters.</h2></div><p>The planned evaluation checks the individual building blocks and the formation as a whole.</p></div><div class="test-grid"><article><span>01 / SENSING</span><h3>Ranging &amp; filtering</h3><p>Compare measured and known distances, then examine noise before and after filtering and calibration.</p></article><article><span>02 / COORDINATION</span><h3>Timing &amp; tracking</h3><p>Check TDMA slots, heading drift, and a follower's tracking error as the leader moves.</p></article><article><span>03 / FORMATION</span><h3>Real-world operation</h3><p>Evaluate a leader with two followers, battery runtime, and operation after base-station link loss.</p></article></div></div></section>
+    <section class="section wrap budget" id="budget"><div class="section-heading"><div><p class="eyebrow">05 / PROJECT BUDGET</p><h2>Designed with<br>accessibility in mind.</h2></div><p>The project budget recorded by the team, in Sri Lankan rupees.</p></div><div class="table-wrap"><table><thead><tr><th>Item</th><th>Model / Specification</th><th>Cost (LKR)</th></tr></thead><tbody><tr><td>Main Controller</td><td>ESP32-S3 DevKit-C</td><td>6,400</td></tr><tr><td>Ranging Board</td><td>AiThinker BU-03 UWB Sensor</td><td>52,000</td></tr><tr><td>IMU Sensor</td><td>MPU-6050 (6-DoF)</td><td>2,400</td></tr><tr><td>Chassis &amp; Motors</td><td>2WD Kit + Encoders</td><td>9,600</td></tr><tr><td>Motor Driver</td><td>TB6612FNG Dual H-Bridge</td><td>800</td></tr><tr><td>Power System</td><td>18650 + BMS + Buck</td><td>6,000</td></tr></tbody><tfoot><tr><th>TOTAL</th><td></td><th>77,200</th></tr></tfoot></table></div></section>
+    <section class="section team" id="team"><div class="wrap"><div class="section-heading"><div><p class="eyebrow">06 / THE PEOPLE</p><h2>Built together.</h2></div><p>E22 Group 20<br>Department of Computer Engineering<br>University of Peradeniya</p></div><div class="team-grid"><a href="mailto:e22044@eng.pdn.ac.lk"><span>01 / E/22/044</span><h3>Nithika Bandara</h3><small>EMAIL ↗</small></a><a href="mailto:e22135@eng.pdn.ac.lk"><span>02 / E/22/135</span><h3>Thimira Dilshan</h3><small>EMAIL ↗</small></a><a href="mailto:e22353@eng.pdn.ac.lk"><span>03 / E/22/353</span><h3>Gayasha Sandeepa</h3><small>EMAIL ↗</small></a><a href="mailto:e22421@eng.pdn.ac.lk"><span>04 / E/22/421</span><h3>Tharindu Weerasinghe</h3><small>EMAIL ↗</small></a></div></div></section>
+  </main>
+  <footer class="footer"><div class="wrap footer-inner"><div><a class="brand" href="#home"><span class="brand-mark" aria-hidden="true">✳</span> sync<span>robots</span></a><p>Infrastructure-free UWB swarm formation control.<br>CO3060 · University of Peradeniya</p></div><div class="footer-links"><a href="https://github.com/cepdnaclk/e22-3yp-Syncrobots">GitHub ↗</a><a href="http://www.ce.pdn.ac.lk/">Department ↗</a><a href="https://eng.pdn.ac.lk/">Faculty ↗</a><a href="#home">Back to top ↑</a></div></div></footer>
+</body>
+</html>

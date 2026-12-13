@@ -33,7 +33,7 @@ const TAB_TITLES: Record<DashboardTab, { title: string; subtitle: string }> = {
   },
   topology: {
     title: 'Swarm UWB Topology',
-    subtitle: 'Peer-to-peer DW3000 ranging mesh and pairwise distance matrix',
+    subtitle: 'Peer-to-peer AiThinker BU-03 ranging mesh and pairwise distance matrix',
   },
   analytics: {
     title: 'Session Analytics & Deterministic Replay',

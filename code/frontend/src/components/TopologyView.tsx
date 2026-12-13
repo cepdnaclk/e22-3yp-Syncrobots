@@ -129,7 +129,7 @@ export const TopologyView: React.FC<TopologyViewProps> = ({ robots }) => {
               Live UWB Ranging Mesh
             </h2>
             <p className="text-xs font-normal text-slate-400">
-              Spring-relaxed relative positions derived from real-time DW3000 peer ranges. Click any node to inspect.
+              Spring-relaxed relative positions derived from real-time AiThinker BU-03 peer ranges. Click any node to inspect.
             </p>
           </div>
           <div className="flex items-center gap-3 text-[11px] font-medium text-slate-400">

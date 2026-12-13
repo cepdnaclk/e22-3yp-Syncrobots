@@ -208,7 +208,7 @@ export const RobotCard: React.FC<RobotCardProps> = ({ robot, derived }) => {
         </div>
       </section>
 
-      {/* DW3000 (BU03) UWB Peer Ranging Panel */}
+      {/* AiThinker BU-03 UWB Peer Ranging Panel */}
       <section className="rounded-xl border border-slate-800/70 bg-slate-950/50 p-3">
         <div className="mb-2 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-semibold tracking-tight text-slate-200">
