@@ -1,11 +1,12 @@
 import React from 'react';
-import { Compass, Gauge, RadioTower, Signal } from 'lucide-react';
+import { Box, Compass, Gauge, RadioTower, Signal } from 'lucide-react';
 import type { RobotDerivedMetrics, RobotSnapshot } from '../types';
 import { Sparkline } from './Sparkline';
 
 interface RobotCardProps {
   robot: RobotSnapshot;
   derived?: RobotDerivedMetrics;
+  onInspect3D?: (robotId: string) => void;
 }
 
 const STATUS_STYLES = {
@@ -37,7 +38,7 @@ const fmt = (n: number | undefined | null, digits = 2): string => {
   return n.toFixed(digits);
 };
 
-export const RobotCard: React.FC<RobotCardProps> = ({ robot, derived }) => {
+export const RobotCard: React.FC<RobotCardProps> = ({ robot, derived, onInspect3D }) => {
   const style = STATUS_STYLES[robot.status] ?? STATUS_STYLES.DISCONNECTED;
   const accel = robot.imu?.accel;
   const gyro = robot.imu?.gyro;
@@ -55,7 +56,7 @@ export const RobotCard: React.FC<RobotCardProps> = ({ robot, derived }) => {
       {/* Identity & Link Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-bold tracking-tight text-slate-50">
               {robot.assigned_id}
             </h3>
@@ -65,6 +66,16 @@ export const RobotCard: React.FC<RobotCardProps> = ({ robot, derived }) => {
               <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
               {style.label}
             </span>
+            {onInspect3D && (
+              <button
+                onClick={() => onInspect3D(robot.assigned_id)}
+                title={`Inspect ${robot.assigned_id} in 3D`}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-sky-500/12 px-2 py-0.5 text-[10px] font-semibold text-sky-300 ring-1 ring-sky-500/30 transition-colors hover:bg-sky-500/25"
+              >
+                <Box className="h-2.5 w-2.5" />
+                3D Twin
+              </button>
+            )}
           </div>
           <div className="mt-1 flex items-center gap-2 text-xs font-normal text-slate-400 tabular-nums">
             <span>{robot.mac}</span>
@@ -101,19 +112,19 @@ export const RobotCard: React.FC<RobotCardProps> = ({ robot, derived }) => {
 
       {/* MPU6050 IMU Panel */}
       <section className="rounded-xl border border-slate-800/70 bg-slate-950/50 p-3">
-        <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold tracking-tight text-slate-200">
             <Compass className="h-3.5 w-3.5 text-sky-400" />
             MPU6050 6-DoF IMU
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-1.5" title="Acceleration magnitude |a|">
               <span className="text-[11px] font-medium text-sky-400">|a|</span>
-              <Sparkline values={derived?.accelMagHistory ?? []} stroke="#38bdf8" width={84} height={24} />
+              <Sparkline values={derived?.accelMagHistory ?? []} stroke="#38bdf8" width={76} height={24} />
             </div>
             <div className="flex items-center gap-1.5" title="Yaw angular rate gz">
               <span className="text-[11px] font-medium text-violet-400">gz</span>
-              <Sparkline values={derived?.gyroZHistory ?? []} stroke="#a78bfa" width={84} height={24} />
+              <Sparkline values={derived?.gyroZHistory ?? []} stroke="#a78bfa" width={76} height={24} />
             </div>
           </div>
         </div>

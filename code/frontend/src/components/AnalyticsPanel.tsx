@@ -51,9 +51,11 @@ const DeltaCell: React.FC<{ value: number; unit?: string; lowerIsBetter?: boolea
 const TimeSeriesChart: React.FC<{
   series: SessionAnalytics['timeseries_1s'];
 }> = ({ series }) => {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
   if (series.length < 2) {
     return (
-      <div className="flex h-36 items-center justify-center rounded-xl border border-dashed border-slate-800 text-xs text-slate-500">
+      <div className="flex h-36 items-center justify-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-500 dark:border-slate-800">
         Not enough 1-second buckets to render a time-series chart.
       </div>
     );
@@ -67,67 +69,114 @@ const TimeSeriesChart: React.FC<{
   const maxPkt = Math.max(1, ...series.map((d) => d.packet_count));
   const maxLat = Math.max(0.5, ...series.map((d) => d.p95_e2e_latency_ms));
 
+  const getCoord = (i: number, val: number, maxVal: number) => {
+    const x = padX + (i / (series.length - 1)) * (W - padX * 2);
+    const y = H - padY - (val / maxVal) * (H - padY * 2);
+    return { x, y };
+  };
+
   const pktPoints = series
     .map((d, i) => {
-      const x = padX + (i / (series.length - 1)) * (W - padX * 2);
-      const y = H - padY - (d.packet_count / maxPkt) * (H - padY * 2);
+      const { x, y } = getCoord(i, d.packet_count, maxPkt);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(' ');
 
   const latPoints = series
     .map((d, i) => {
-      const x = padX + (i / (series.length - 1)) * (W - padX * 2);
-      const y = H - padY - (d.p95_e2e_latency_ms / maxLat) * (H - padY * 2);
+      const { x, y } = getCoord(i, d.p95_e2e_latency_ms, maxLat);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(' ');
 
+  const hovered = hoverIdx !== null ? series[hoverIdx] : null;
+  const hx = hoverIdx !== null ? getCoord(hoverIdx, 0, 1).x : 0;
+
   return (
-    <div className="rounded-xl border border-slate-800/80 bg-[#070B12] p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-1.5 font-semibold text-slate-200">
-          <TrendingUp className="h-3.5 w-3.5 text-sky-400" />
+    <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-slate-50 p-3.5 dark:border-slate-800/80 dark:bg-[#060911]">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200">
+          <TrendingUp className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
           <span>1-Second Materialized View Rollup ({series.length}s)</span>
         </div>
-        <div className="flex items-center gap-4 tabular-nums">
-          <span className="inline-flex items-center gap-1.5 text-sky-300">
-            <span className="h-2 w-2 rounded-full bg-sky-400" /> Packet Rate (peak {maxPkt}/s)
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-amber-300">
-            <span className="h-2 w-2 rounded-full bg-amber-400" /> p95 Latency (peak {maxLat.toFixed(2)} ms)
-          </span>
+        <div className="flex flex-wrap items-center gap-4 tabular-nums">
+          {hovered ? (
+            <span className="rounded-md bg-white px-2 py-0.5 font-semibold text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700">
+              {hovered.bucket_sec ? hovered.bucket_sec.slice(11, 19) : ''} ·{' '}
+              <span className="text-sky-600 dark:text-sky-300">{hovered.packet_count} pkt/s</span> ·{' '}
+              <span className="text-amber-600 dark:text-amber-300">p95 {hovered.p95_e2e_latency_ms} ms</span>
+            </span>
+          ) : (
+            <>
+              <span className="inline-flex items-center gap-1.5 font-medium text-sky-700 dark:text-sky-300">
+                <span className="h-2 w-2 rounded-full bg-sky-500 dark:bg-sky-400" /> Packet Rate (peak {maxPkt}/s)
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-300">
+                <span className="h-2 w-2 rounded-full bg-amber-500 dark:bg-amber-400" /> p95 Latency (peak {maxLat.toFixed(2)} ms)
+              </span>
+            </>
+          )}
         </div>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full overflow-visible">
-        {[0.25, 0.5, 0.75].map((f) => (
-          <line
-            key={f}
-            x1={padX}
-            y1={padY + f * (H - padY * 2)}
-            x2={W - padX}
-            y2={padY + f * (H - padY * 2)}
-            stroke="rgba(148, 163, 184, 0.08)"
-            strokeDasharray="3 3"
+
+      <div className="relative h-36 w-full overflow-hidden rounded-lg">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          preserveAspectRatio="none"
+          className="block h-full w-full cursor-crosshair"
+          onMouseLeave={() => setHoverIdx(null)}
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            const idx = Math.round(relX * (series.length - 1));
+            setHoverIdx(Math.max(0, Math.min(series.length - 1, idx)));
+          }}
+        >
+          {[0.25, 0.5, 0.75].map((f) => (
+            <line
+              key={f}
+              x1={padX}
+              y1={padY + f * (H - padY * 2)}
+              x2={W - padX}
+              y2={padY + f * (H - padY * 2)}
+              stroke="currentColor"
+              vectorEffect="non-scaling-stroke"
+              className="text-slate-200 dark:text-slate-800/80"
+              strokeDasharray="3 3"
+            />
+          ))}
+          <polyline
+            fill="none"
+            stroke="#0ea5e9"
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            points={pktPoints}
           />
-        ))}
-        <polyline
-          fill="none"
-          stroke="#38bdf8"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          points={pktPoints}
-        />
-        <polyline
-          fill="none"
-          stroke="#f59e0b"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          points={latPoints}
-        />
-      </svg>
+          <polyline
+            fill="none"
+            stroke="#f59e0b"
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            points={latPoints}
+          />
+          {hoverIdx !== null && hovered && (
+            <line
+              x1={hx}
+              y1={padY}
+              x2={hx}
+              y2={H - padY}
+              stroke="#64748b"
+              strokeWidth="1"
+              vectorEffect="non-scaling-stroke"
+              strokeDasharray="2 2"
+            />
+          )}
+        </svg>
+      </div>
     </div>
   );
 };

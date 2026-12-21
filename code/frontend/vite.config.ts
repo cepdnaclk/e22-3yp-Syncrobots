@@ -18,5 +18,15 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'three-vendor': ['three', '@react-three/fiber', '@react-three/drei'],
+          'motion-vendor': ['motion', 'gsap'],
+        },
+      },
+    },
+  },
   envPrefix: ['VITE_', 'TAURI_'],
 });

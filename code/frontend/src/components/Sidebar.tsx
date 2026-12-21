@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import {
   Activity,
   BarChart3,
@@ -112,14 +113,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <button
                   key={item.id}
                   onClick={() => onChangeTab(item.id)}
-                  className={`group flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-150 ${
+                  className={`group relative flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 ${
                     active
-                      ? 'bg-sky-500/12 text-slate-50 ring-1 ring-sky-500/30 shadow-sm'
+                      ? 'text-slate-50'
                       : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
                   }`}
                 >
+                  {active && (
+                    <motion.span
+                      layoutId="sidebar-active-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className="pointer-events-none absolute inset-0 rounded-xl bg-sky-500/12 ring-1 ring-sky-500/30 shadow-sm"
+                    />
+                  )}
                   <div
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                    className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
                       active
                         ? 'bg-sky-500/20 text-sky-300'
                         : 'bg-slate-800/70 text-slate-400 group-hover:text-slate-200'
@@ -127,7 +135,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   >
                     <Icon className="h-4 w-4" />
                   </div>
-                  <div className="min-w-0">
+                  <div className="relative z-10 min-w-0">
                     <div className="text-xs font-semibold tracking-tight">
                       {item.label}
                     </div>
