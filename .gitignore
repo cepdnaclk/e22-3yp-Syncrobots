@@ -63,4 +63,14 @@ logs/
 .DS_Store
 Thumbs.db
 Desktop.ini
-.agent
+
+# AI / Agentic Development
+.agent/
+.agents/
+.claude/
+.cursor/
+.codex/
+AGENTS.md
+CLAUDE.md
+skills-lock.json
+design-system/
