@@ -1,17 +1,18 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import {
-  Activity,
   BarChart3,
   BookOpen,
-  Cpu,
-  Database,
+  ChevronLeft,
+  ChevronRight,
+  Crosshair,
   ExternalLink,
-  Network,
+  Moon,
   Radio,
-  Server,
   Share2,
+  Sun,
 } from 'lucide-react';
+import type { ThemeMode } from '../hooks/useTheme';
 import type { SystemStatus } from '../types';
 
 export type DashboardTab = 'live' | 'topology' | 'analytics';
@@ -21,215 +22,236 @@ interface SidebarProps {
   onChangeTab: (tab: DashboardTab) => void;
   wsConnected: boolean;
   system: SystemStatus;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
 }
 
 const NAV_ITEMS: {
   id: DashboardTab;
   label: string;
-  description: string;
+  shortLabel: string;
   icon: React.FC<{ className?: string }>;
 }[] = [
-  {
-    id: 'live',
-    label: 'Live Fleet',
-    description: 'Real-time node telemetry',
-    icon: Radio,
-  },
-  {
-    id: 'topology',
-    label: 'Swarm Topology',
-    description: 'UWB ranging & mesh graph',
-    icon: Share2,
-  },
-  {
-    id: 'analytics',
-    label: 'Analytics & Replay',
-    description: 'ClickHouse A/B & playback',
-    icon: BarChart3,
-  },
+  { id: 'live', label: 'Live Fleet', shortLabel: 'Fleet', icon: Radio },
+  { id: 'topology', label: 'Swarm Arena', shortLabel: 'Arena', icon: Share2 },
+  { id: 'analytics', label: 'Analytics & Replay', shortLabel: 'Data', icon: BarChart3 },
 ];
 
-const ServiceRow: React.FC<{
-  label: string;
-  ok: boolean;
-  icon: React.ReactNode;
-}> = ({ label, ok, icon }) => (
-  <div className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs">
-    <div className="flex items-center gap-2 text-slate-300">
-      <span className="text-slate-500">{icon}</span>
-      <span className="font-normal">{label}</span>
-    </div>
-    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium">
-      <span
-        className={`h-1.5 w-1.5 rounded-full ${
-          ok
-            ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]'
-            : 'bg-rose-400/80'
-        }`}
-      />
-      <span className={ok ? 'text-emerald-300' : 'text-rose-400'}>
-        {ok ? 'Healthy' : 'Offline'}
-      </span>
-    </span>
-  </div>
-);
+const EXTERNAL_LINKS = [
+  { label: 'Grafana', href: 'http://localhost:3000', icon: ExternalLink },
+  { label: 'Prometheus', href: 'http://localhost:9090', icon: ExternalLink },
+  { label: 'OpenAPI Docs', href: 'http://localhost:8000/docs', icon: BookOpen },
+];
 
 export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   onChangeTab,
   wsConnected,
   system,
+  theme,
+  onToggleTheme,
+  collapsed,
+  onToggleCollapse,
 }) => {
   const obs = system.observability;
+  const services = [
+    { key: 'GW', label: 'Gateway', ok: wsConnected && system.services.hardware_gateway },
+    { key: 'BR', label: 'Brain', ok: wsConnected && system.services.swarm_brain },
+    { key: 'AP', label: 'App', ok: wsConnected && system.services.app_service },
+    { key: 'CH', label: 'ClickHouse', ok: wsConnected && obs.clickhouse_connected },
+  ];
 
   return (
-    <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-800/80 bg-[#090E17] lg:flex">
-      {/* Brand Identity */}
-      <div className="flex h-16 items-center gap-3 border-b border-slate-800/80 px-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500/20 to-indigo-500/20 ring-1 ring-sky-400/30">
-          <Activity className="h-4.5 w-4.5 text-sky-400" />
-        </div>
-        <div className="min-w-0">
-          <div className="text-sm font-bold tracking-tight text-slate-100">
-            Syncrobots CPS
+    <aside
+      style={{ width: collapsed ? 68 : 228 }}
+      className="hidden shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-shell)] transition-[width] duration-200 ease-out lg:flex"
+    >
+      {/* Brand Header */}
+      <div className="flex h-[52px] items-center justify-between border-b border-[var(--border-subtle)] px-3.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+            <Crosshair className="h-4 w-4" />
           </div>
-          <div className="text-[11px] font-normal text-slate-400">
-            Swarm Telemetry Console
-          </div>
+          {!collapsed && (
+            <div className="min-w-0">
+              <div className="truncate text-[13px] font-bold tracking-tight text-[var(--text-primary)]">
+                SyncRobots
+              </div>
+              <div className="truncate font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                CPS Control
+              </div>
+            </div>
+          )}
         </div>
+        {!collapsed && (
+          <button
+            onClick={onToggleCollapse}
+            title="Collapse navigation"
+            aria-label="Collapse navigation"
+            className="cursor-pointer rounded-md p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
-      {/* Primary Navigation */}
-      <div className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
-        <div>
-          <div className="mb-2 px-2.5 text-[11px] font-semibold tracking-tight text-slate-500">
-            Workspace
-          </div>
-          <nav className="space-y-1">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => onChangeTab(item.id)}
-                  className={`group relative flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 ${
-                    active
-                      ? 'text-slate-50'
-                      : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
+      {/* Primary Nav */}
+      <div className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
+        <nav className="space-y-1" aria-label="Primary navigation">
+          {!collapsed && (
+            <div className="mb-1.5 px-2 font-mono text-[9.5px] font-medium uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              Workspace
+            </div>
+          )}
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => onChangeTab(item.id)}
+                title={collapsed ? item.label : undefined}
+                className={`group relative flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors ${
+                  collapsed ? 'justify-center px-0' : ''
+                } ${
+                  active
+                    ? 'text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="rail-active-indicator"
+                    transition={{ type: 'spring', stiffness: 460, damping: 38 }}
+                    className="pointer-events-none absolute inset-0 rounded-md border border-[var(--border-strong)] bg-[var(--accent-soft)]"
+                  />
+                )}
+                {active && (
+                  <span className="pointer-events-none absolute inset-y-1.5 left-0 w-[2px] rounded-full bg-[var(--accent-primary)]" />
+                )}
+                <Icon
+                  className={`relative z-10 h-4 w-4 shrink-0 ${
+                    active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)] group-hover:text-[var(--text-primary)]'
                   }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="sidebar-active-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="pointer-events-none absolute inset-0 rounded-xl bg-sky-500/12 ring-1 ring-sky-500/30 shadow-sm"
-                    />
-                  )}
-                  <div
-                    className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                      active
-                        ? 'bg-sky-500/20 text-sky-300'
-                        : 'bg-slate-800/70 text-slate-400 group-hover:text-slate-200'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div className="relative z-10 min-w-0">
-                    <div className="text-xs font-semibold tracking-tight">
-                      {item.label}
-                    </div>
-                    <div className="truncate text-[11px] font-normal text-slate-500">
-                      {item.description}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+                />
+                {!collapsed && (
+                  <span className="relative z-10 truncate text-xs font-medium">
+                    {item.label}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
-        {/* Pipeline Health */}
-        <div>
-          <div className="mb-2 px-2.5 text-[11px] font-semibold tracking-tight text-slate-500">
-            Pipeline Services
-          </div>
-          <div className="space-y-0.5 rounded-xl border border-slate-800/80 bg-slate-900/40 p-1.5">
-            <ServiceRow
-              label="Hardware Gateway"
-              ok={wsConnected && system.services.hardware_gateway}
-              icon={<Network className="h-3.5 w-3.5" />}
-            />
-            <ServiceRow
-              label="Swarm Brain"
-              ok={wsConnected && system.services.swarm_brain}
-              icon={<Cpu className="h-3.5 w-3.5" />}
-            />
-            <ServiceRow
-              label="App Service"
-              ok={wsConnected && system.services.app_service}
-              icon={<Server className="h-3.5 w-3.5" />}
-            />
-            <ServiceRow
-              label="ClickHouse DB"
-              ok={wsConnected && obs.clickhouse_connected}
-              icon={<Database className="h-3.5 w-3.5" />}
-            />
-          </div>
-        </div>
-
-        {/* External Observability Tools */}
-        <div>
-          <div className="mb-2 px-2.5 text-[11px] font-semibold tracking-tight text-slate-500">
-            Observability & API
-          </div>
+        {/* System Status */}
+        <div className="border-t border-[var(--border-subtle)] pt-4">
+          {!collapsed && (
+            <div className="mb-2 px-2 font-mono text-[9.5px] font-medium uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              Subsystems
+            </div>
+          )}
           <div className="space-y-1">
-            <a
-              href="http://localhost:3000"
-              target="_blank"
-              rel="noreferrer"
-              className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800/50 hover:text-slate-100"
-            >
-              <span>Grafana Dashboards</span>
-              <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
-            </a>
-            <a
-              href="http://localhost:9090"
-              target="_blank"
-              rel="noreferrer"
-              className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800/50 hover:text-slate-100"
-            >
-              <span>Prometheus Metrics</span>
-              <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
-            </a>
-            <a
-              href="http://localhost:8000/docs"
-              target="_blank"
-              rel="noreferrer"
-              className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800/50 hover:text-slate-100"
-            >
-              <span className="flex items-center gap-1.5">
-                <BookOpen className="h-3.5 w-3.5 text-slate-500" />
-                FastAPI OpenAPI
-              </span>
-              <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
-            </a>
+            {services.map((svc) => (
+              <div
+                key={svc.key}
+                title={`${svc.label}: ${svc.ok ? 'Healthy' : 'Offline'}`}
+                className={`flex items-center rounded-md px-2 py-1 text-[11px] ${
+                  collapsed ? 'justify-center' : 'justify-between'
+                }`}
+              >
+                <span className="flex items-center gap-2 text-[var(--text-secondary)]">
+                  <span
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor: svc.ok
+                        ? 'var(--status-online)'
+                        : 'var(--status-offline)',
+                    }}
+                  />
+                  {!collapsed && <span>{svc.label}</span>}
+                </span>
+                {!collapsed && (
+                  <span
+                    className="font-mono text-[10px] font-medium"
+                    style={{
+                      color: svc.ok ? 'var(--status-online)' : 'var(--status-offline)',
+                    }}
+                  >
+                    {svc.ok ? 'OK' : 'DOWN'}
+                  </span>
+                )}
+              </div>
+            ))}
           </div>
         </div>
+
+        {/* External Observability Links */}
+        {!collapsed && (
+          <div className="border-t border-[var(--border-subtle)] pt-4">
+            <div className="mb-1.5 px-2 font-mono text-[9.5px] font-medium uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              External Tools
+            </div>
+            <div className="space-y-0.5">
+              {EXTERNAL_LINKS.map((link) => {
+                const Icon = link.icon;
+                return (
+                  <a
+                    key={link.label}
+                    href={link.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+                  >
+                    <span>{link.label}</span>
+                    <Icon className="h-3 w-3 text-[var(--text-muted)]" />
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Footer IPC Metadata */}
-      <div className="border-t border-slate-800/80 px-4 py-3 text-[11px] text-slate-400">
-        <div className="flex items-center justify-between">
-          <span>IPC Transport</span>
-          <span className="font-medium text-slate-200">{obs.ipc}</span>
-        </div>
-        <div className="mt-1 flex items-center justify-between tabular-nums">
-          <span>Gateway Uptime</span>
-          <span className="font-medium text-slate-300">
-            {Math.floor(system.uptime_s)} s
+      {/* Footer: Theme Toggle, Expand, Uptime */}
+      <div className="space-y-1.5 border-t border-[var(--border-subtle)] p-2.5">
+        <button
+          onClick={onToggleTheme}
+          title={theme === 'dark' ? 'Switch to Precision Light' : 'Switch to Obsidian Dark'}
+          aria-label="Toggle color theme"
+          className={`flex w-full cursor-pointer items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] ${
+            collapsed ? 'justify-center px-0' : 'justify-between'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {theme === 'dark' ? (
+              <Moon className="h-3.5 w-3.5 text-cyan-400" />
+            ) : (
+              <Sun className="h-3.5 w-3.5 text-amber-500" />
+            )}
+            {!collapsed && (
+              <span>{theme === 'dark' ? 'Obsidian Dark' : 'Precision Light'}</span>
+            )}
           </span>
-        </div>
+        </button>
+
+        {collapsed ? (
+          <button
+            onClick={onToggleCollapse}
+            title="Expand navigation"
+            aria-label="Expand navigation"
+            className="flex w-full cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] py-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        ) : (
+          <div className="flex items-center justify-between px-1 pt-0.5 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+            <span>{obs.ipc}</span>
+            <span>UP {Math.floor(system.uptime_s)}s</span>
+          </div>
+        )}
       </div>
     </aside>
   );

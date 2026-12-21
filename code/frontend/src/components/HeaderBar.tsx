@@ -1,15 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Activity,
   BarChart3,
   Circle,
+  Crosshair,
+  Moon,
   Radio,
   Share2,
   Square,
+  Sun,
   Terminal,
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import type { ThemeMode } from '../hooks/useTheme';
 import type { SystemStatus } from '../types';
 import type { DashboardTab } from './Sidebar';
 
@@ -23,23 +26,21 @@ interface HeaderBarProps {
   onToggleEventLog: () => void;
   onStartRecording: (name: string) => Promise<void>;
   onStopRecording: () => Promise<void>;
-  onStopReplay: () => Promise<void>;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
 }
 
-const TAB_TITLES: Record<DashboardTab, { title: string; subtitle: string }> = {
-  live: {
-    title: 'Active Fleet Telemetry',
-    subtitle: 'Live sensor streams, link health, and real-time pipeline latency',
-  },
-  topology: {
-    title: 'Swarm UWB Topology',
-    subtitle: 'Peer-to-peer AiThinker BU-03 ranging mesh and pairwise distance matrix',
-  },
-  analytics: {
-    title: 'Session Analytics & Deterministic Replay',
-    subtitle: 'ClickHouse telemetry reports, A/B run comparisons, and offline playback',
-  },
+const TAB_META: Record<DashboardTab, { section: string; title: string }> = {
+  live: { section: 'OPS / FLEET', title: 'Live Fleet Telemetry' },
+  topology: { section: 'OPS / SPATIAL', title: 'Swarm Arena & UWB Mesh' },
+  analytics: { section: 'DATA / CLICKHOUSE', title: 'Analytics & Replay' },
 };
+
+function formatElapsed(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
   wsConnected,
@@ -51,15 +52,26 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onToggleEventLog,
   onStartRecording,
   onStopRecording,
-  onStopReplay,
+  theme,
+  onToggleTheme,
 }) => {
   const [sessionName, setSessionName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [recSeconds, setRecSeconds] = useState(0);
 
   const obs = system.observability;
   const isRecording = obs.recording_active;
   const isReplay = obs.mode === 'REPLAY';
-  const meta = TAB_TITLES[activeTab];
+  const meta = TAB_META[activeTab];
+
+  useEffect(() => {
+    if (!isRecording) {
+      setRecSeconds(0);
+      return;
+    }
+    const id = window.setInterval(() => setRecSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [isRecording]);
 
   const handleToggleRec = async () => {
     setBusy(true);
@@ -76,135 +88,143 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-[#090E17]/90 backdrop-blur-md">
-      <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
-        {/* Left: View Title & Mode Pill */}
+    <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-shell)]/90 backdrop-blur-md">
+      <div className="flex h-[52px] items-center justify-between gap-3 px-4 sm:px-5">
+        {/* Left: Breadcrumb & Mode */}
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-sky-400 ring-1 ring-sky-500/30 lg:hidden">
-            <Activity className="h-4 w-4" />
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent-primary)] lg:hidden">
+            <Crosshair className="h-3.5 w-3.5" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2.5">
-              <h1 className="truncate text-base font-bold tracking-tight text-slate-50">
-                {meta.title}
-              </h1>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-tight ring-1 ${
-                  isReplay
-                    ? 'bg-amber-500/15 text-amber-300 ring-amber-500/30'
-                    : wsConnected
-                    ? 'bg-emerald-500/12 text-emerald-300 ring-emerald-500/30'
-                    : 'bg-rose-500/12 text-rose-300 ring-rose-500/30'
-                }`}
-              >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="hidden font-mono text-[10px] font-medium tracking-[0.12em] text-[var(--text-muted)] sm:inline">
+              {meta.section}
+            </span>
+            <span className="hidden text-[var(--border-strong)] sm:inline">/</span>
+            <h1 className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)]">
+              {meta.title}
+            </h1>
+            <span
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-sm border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider ${
+                isReplay
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+                  : wsConnected
+                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              <span className="relative flex h-1.5 w-1.5 items-center justify-center">
+                {wsConnected && (
+                  <span
+                    className={`absolute inline-flex h-full w-full animate-pulse-ring rounded-full ${
+                      isReplay ? 'bg-amber-400' : 'bg-emerald-400'
+                    }`}
+                  />
+                )}
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     isReplay
-                      ? 'animate-pulse bg-amber-400'
+                      ? 'bg-amber-500'
                       : wsConnected
-                      ? 'bg-emerald-400'
-                      : 'bg-rose-400'
+                      ? 'bg-emerald-500'
+                      : 'bg-rose-500'
                   }`}
                 />
-                {isReplay
-                  ? `Replay ${obs.replay_progress_pct.toFixed(0)}%`
-                  : wsConnected
-                  ? 'Live Stream'
-                  : 'Disconnected'}
               </span>
-            </div>
-            <p className="hidden truncate text-xs font-normal text-slate-400 sm:block">
-              {meta.subtitle}
-            </p>
+              {isReplay ? `REPLAY ${obs.replay_progress_pct.toFixed(0)}%` : wsConnected ? 'LIVE' : 'OFFLINE'}
+            </span>
           </div>
         </div>
 
-        {/* Right: Connection Pill, Recording Controls & Event Drawer Toggle */}
-        <div className="flex items-center gap-2.5">
-          {isReplay && (
-            <button
-              onClick={() => void onStopReplay()}
-              className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 ring-1 ring-amber-500/40 transition-colors hover:bg-amber-500/25"
-            >
-              <Square className="h-3 w-3 fill-current" />
-              Stop Replay
-            </button>
-          )}
-
-          {/* Recording Bar */}
-          <div className="hidden items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-1 md:flex">
+        {/* Right: Recording, Host Endpoint, Theme (mobile), Events */}
+        <div className="flex items-center gap-2">
+          {/* Recording Module */}
+          <div className="hidden items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 md:flex">
             {!isRecording && (
               <input
                 type="text"
                 value={sessionName}
                 onChange={(e) => setSessionName(e.target.value)}
-                placeholder="Session name (optional)"
+                placeholder="Session tag..."
                 aria-label="Recording session name"
-                className="w-44 bg-transparent px-2.5 py-1 text-xs font-normal text-slate-200 placeholder-slate-500 focus:outline-none"
+                className="w-36 bg-transparent px-2 py-1 text-[11px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none"
               />
             )}
             <button
               disabled={busy || !wsConnected || !obs.clickhouse_connected}
               onClick={() => void handleToggleRec()}
-              className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
+              className={`flex cursor-pointer items-center gap-1.5 rounded-[5px] px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 isRecording
-                  ? 'bg-rose-500/20 text-rose-200 ring-1 ring-rose-500/50 hover:bg-rose-500/30'
-                  : 'bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-500/40 hover:bg-emerald-500/25'
+                  ? 'bg-rose-600 text-white hover:bg-rose-700'
+                  : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
               }`}
             >
               {isRecording ? (
                 <>
-                  <Square className="h-3 w-3 fill-current text-rose-400" />
-                  <span>Stop ({obs.recording_session_name})</span>
+                  <Square className="h-2.5 w-2.5 fill-current" />
+                  <span className="tabular-nums">STOP · {formatElapsed(recSeconds)}</span>
                 </>
               ) : (
                 <>
-                  <Circle className="h-2.5 w-2.5 fill-rose-400 text-rose-400" />
-                  <span>Start Recording</span>
+                  <Circle className="h-2 w-2 fill-rose-500 text-rose-500" />
+                  <span>REC</span>
                 </>
               )}
             </button>
           </div>
 
-          {/* WS Status Pill */}
+          {/* Gateway Link Endpoint */}
           <div
-            title={`WebSocket Bridge (${system.host_ip}:${system.ws_port})`}
-            className="hidden items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-xs font-medium text-slate-300 xl:flex"
+            title={`Gateway WebSocket ws://${system.host_ip}:${system.ws_port}`}
+            className="hidden items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-[10.5px] text-[var(--text-secondary)] tabular-nums xl:flex"
           >
             {wsConnected ? (
-              <Wifi className="h-3.5 w-3.5 text-sky-400" />
+              <Wifi className="h-3 w-3 text-[var(--accent-primary)]" />
             ) : (
-              <WifiOff className="h-3.5 w-3.5 text-rose-400" />
+              <WifiOff className="h-3 w-3 text-[var(--status-offline)]" />
             )}
-            <span className="tabular-nums">
+            <span>
               {system.host_ip}:{system.ws_port}
             </span>
           </div>
 
-          {/* Event Log Toggle */}
+          {/* Theme Toggle (Mobile / Quick Access) */}
+          <button
+            onClick={onToggleTheme}
+            title={theme === 'dark' ? 'Switch to Precision Light' : 'Switch to Obsidian Dark'}
+            aria-label="Toggle color theme"
+            className="flex cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] lg:hidden"
+          >
+            {theme === 'dark' ? (
+              <Sun className="h-3.5 w-3.5 text-amber-400" />
+            ) : (
+              <Moon className="h-3.5 w-3.5 text-sky-600" />
+            )}
+          </button>
+
+          {/* Event Timeline Toggle */}
           <button
             onClick={onToggleEventLog}
-            className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ring-1 ${
+            className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
               eventLogOpen
-                ? 'bg-sky-500/15 text-sky-200 ring-sky-500/40'
-                : 'bg-slate-900/80 text-slate-300 ring-slate-800 hover:ring-slate-700'
+                ? 'border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
             }`}
           >
             <Terminal className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Events</span>
-            <span className="rounded-md bg-slate-800/90 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-200">
+            <span className="rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[var(--text-primary)]">
               {eventCount}
             </span>
           </button>
         </div>
       </div>
 
-      {/* Mobile / Tablet Navigation Bar */}
-      <div className="flex items-center gap-1 border-t border-slate-800/80 px-4 py-2 lg:hidden">
+      {/* Mobile Navigation Strip */}
+      <div className="flex items-center gap-1 border-t border-[var(--border-subtle)] px-3 py-1.5 lg:hidden">
         {(
           [
-            { id: 'live', label: 'Live Fleet', icon: Radio },
-            { id: 'topology', label: 'Topology', icon: Share2 },
+            { id: 'live', label: 'Fleet', icon: Radio },
+            { id: 'topology', label: 'Arena', icon: Share2 },
             { id: 'analytics', label: 'Analytics', icon: BarChart3 },
           ] as const
         ).map((tab) => {
@@ -214,10 +234,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <button
               key={tab.id}
               onClick={() => onChangeTab(tab.id)}
-              className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+              className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors ${
                 active
-                  ? 'bg-sky-500/15 text-sky-200 ring-1 ring-sky-500/30'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'border border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Icon className="h-3.5 w-3.5" />

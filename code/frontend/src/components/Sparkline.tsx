@@ -10,12 +10,12 @@ interface SparklineProps {
 export const Sparkline: React.FC<SparklineProps> = ({
   values,
   stroke,
-  height = 26,
-  width = 88,
+  height = 24,
+  width = 80,
 }) => {
   const gradId = useId().replace(/:/g, '');
-  const padX = 4;
-  const padY = 4;
+  const padX = 3;
+  const padY = 3;
 
   if (values.length < 2) {
     return (
@@ -23,7 +23,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
         viewBox={`0 0 ${width} ${height}`}
         width={width}
         height={height}
-        className="block max-w-full shrink-0 overflow-hidden opacity-35"
+        className="block max-w-full shrink-0 overflow-hidden opacity-40"
       >
         <line
           x1={padX}
@@ -31,7 +31,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
           x2={width - padX}
           y2={height / 2}
           stroke={stroke}
-          strokeWidth={1.25}
+          strokeWidth={1.2}
           strokeDasharray="3 3"
         />
       </svg>
@@ -67,7 +67,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={stroke} stopOpacity="0.28" />
+          <stop offset="0%" stopColor={stroke} stopOpacity="0.24" />
           <stop offset="100%" stopColor={stroke} stopOpacity="0.0" />
         </linearGradient>
       </defs>
@@ -75,12 +75,12 @@ export const Sparkline: React.FC<SparklineProps> = ({
       <polyline
         fill="none"
         stroke={stroke}
-        strokeWidth={1.65}
+        strokeWidth={1.6}
         strokeLinecap="round"
         strokeLinejoin="round"
         points={linePoints}
       />
-      <circle cx={last.x} cy={last.y} r={2.2} fill={stroke} />
+      <circle cx={last.x} cy={last.y} r={2} fill={stroke} />
     </svg>
   );
 };

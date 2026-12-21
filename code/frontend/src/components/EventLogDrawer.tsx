@@ -1,43 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { Terminal, Trash2, X } from 'lucide-react';
 import type { FleetEvent, FleetEventType } from '../types';
 
 interface EventLogDrawerProps {
-  open: boolean;
   events: FleetEvent[];
   onClose: () => void;
   onClear: () => void;
 }
 
-const EVENT_STYLES: Record<
-  FleetEventType,
-  { badge: string; accent: string; label: string }
-> = {
-  REGISTERED: {
-    badge: 'bg-sky-500/12 text-sky-300 ring-sky-500/30',
-    accent: 'border-l-sky-400',
-    label: 'Registered',
-  },
-  RECONNECTED: {
-    badge: 'bg-indigo-500/12 text-indigo-300 ring-indigo-500/30',
-    accent: 'border-l-indigo-400',
-    label: 'Reconnected',
-  },
-  ONLINE: {
-    badge: 'bg-emerald-500/12 text-emerald-300 ring-emerald-500/30',
-    accent: 'border-l-emerald-400',
-    label: 'Online',
-  },
-  STALE: {
-    badge: 'bg-amber-500/12 text-amber-300 ring-amber-500/30',
-    accent: 'border-l-amber-400',
-    label: 'Stale',
-  },
-  DISCONNECTED: {
-    badge: 'bg-rose-500/12 text-rose-300 ring-rose-500/30',
-    accent: 'border-l-rose-400',
-    label: 'Disconnected',
-  },
+const EVENT_COLORS: Record<FleetEventType, { color: string; short: string }> = {
+  REGISTERED: { color: 'var(--accent-primary)', short: 'REG' },
+  RECONNECTED: { color: 'var(--signal-gyro)', short: 'REC' },
+  ONLINE: { color: 'var(--status-online)', short: 'ON' },
+  STALE: { color: 'var(--status-stale)', short: 'STALE' },
+  DISCONNECTED: { color: 'var(--status-offline)', short: 'DROP' },
 };
 
 function formatTime(wallTs: number): string {
@@ -46,7 +23,6 @@ function formatTime(wallTs: number): string {
 }
 
 export const EventLogDrawer: React.FC<EventLogDrawerProps> = ({
-  open,
   events,
   onClose,
   onClear,
@@ -54,41 +30,47 @@ export const EventLogDrawer: React.FC<EventLogDrawerProps> = ({
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const [alertsOnly, setAlertsOnly] = useState(false);
 
+  const alertCount = events.filter(
+    (e) => e.event_type === 'STALE' || e.event_type === 'DISCONNECTED'
+  ).length;
   const visibleEvents = alertsOnly
     ? events.filter((e) => e.event_type === 'STALE' || e.event_type === 'DISCONNECTED')
     : events;
 
   useEffect(() => {
-    if (open) {
-      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [visibleEvents.length, open]);
-
-  if (!open) return null;
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [visibleEvents.length]);
 
   return (
-    <aside className="flex w-full shrink-0 flex-col border-t border-slate-800/80 bg-[#090E17] lg:w-80 xl:w-96 lg:border-l lg:border-t-0">
-      <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-3.5">
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-tight text-slate-100">
-          <Terminal className="h-4 w-4 text-sky-400" />
-          <span>Fleet Event Timeline</span>
+    <motion.aside
+      initial={{ opacity: 0, x: 16 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: 16 }}
+      transition={{ type: 'spring', stiffness: 400, damping: 36 }}
+      className="flex w-full shrink-0 flex-col border-t border-[var(--border-subtle)] bg-[var(--bg-shell)] lg:w-72 xl:w-80 lg:border-l lg:border-t-0"
+      style={{ maxWidth: '100%' }}
+    >
+      <div className="flex h-[46px] items-center justify-between border-b border-[var(--border-subtle)] px-3.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+          <Terminal className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+          <span>Event timeline</span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <button
             onClick={() => setAlertsOnly((v) => !v)}
-            className={`cursor-pointer rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+            className={`cursor-pointer rounded-sm px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
               alertsOnly
-                ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
-                : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-200'
+                ? 'border border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
             }`}
           >
-            Alerts only
+            ALERTS ({alertCount})
           </button>
           <button
             onClick={onClear}
             title="Clear event log"
             aria-label="Clear event log"
-            className="cursor-pointer rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-slate-200"
+            className="cursor-pointer rounded-md p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -96,47 +78,45 @@ export const EventLogDrawer: React.FC<EventLogDrawerProps> = ({
             onClick={onClose}
             title="Hide event drawer"
             aria-label="Hide event drawer"
-            className="cursor-pointer rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-slate-200"
+            className="cursor-pointer rounded-md p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3">
+      <div className="flex-1 overflow-y-auto px-3 py-2.5">
         {visibleEvents.length === 0 ? (
-          <div className="flex h-48 flex-col items-center justify-center text-center text-xs text-slate-500">
-            <p className="font-medium text-slate-400">
-              {alertsOnly ? 'No warning or disconnect events' : 'No fleet events yet'}
+          <div className="flex h-44 flex-col items-center justify-center text-center text-xs text-[var(--text-muted)]">
+            <p className="font-medium text-[var(--text-secondary)]">
+              {alertsOnly ? 'No alert events recorded' : 'Waiting for fleet events'}
             </p>
-            <p className="mt-1 max-w-[220px] text-[11px] font-normal">
-              Discovery, watchdog timeouts, and reconnects stream here in real time.
+            <p className="mt-1 max-w-[200px] text-[11px]">
+              Discovery, watchdog timeouts, and reconnects stream here live.
             </p>
           </div>
         ) : (
-          <div className="flex flex-col gap-2">
+          <div className="relative space-y-2 border-l border-[var(--border-subtle)] pl-3">
             {visibleEvents.map((ev, idx) => {
-              const st = EVENT_STYLES[ev.event_type] ?? {
-                badge: 'bg-slate-800 text-slate-300 ring-slate-700',
-                accent: 'border-l-slate-600',
-                label: ev.event_type,
+              const st = EVENT_COLORS[ev.event_type] ?? {
+                color: 'var(--text-muted)',
+                short: ev.event_type,
               };
               return (
-                <div
-                  key={`${ev.pc_monotonic_s}-${idx}`}
-                  className={`rounded-xl border border-slate-800/80 border-l-2 ${st.accent} bg-slate-900/50 p-2.5`}
-                >
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium tabular-nums text-slate-500">
+                <div key={`${ev.pc_monotonic_s}-${idx}`} className="relative">
+                  <span
+                    className="absolute -left-[16.5px] top-1.5 h-2 w-2 rounded-full ring-2 ring-[var(--bg-shell)]"
+                    style={{ backgroundColor: st.color }}
+                  />
+                  <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                    <span className="tabular-nums text-[var(--text-muted)]">
                       {formatTime(ev.pc_wall_ts)}
                     </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${st.badge}`}
-                    >
-                      {st.label}
+                    <span className="font-semibold tracking-wider" style={{ color: st.color }}>
+                      {st.short}
                     </span>
                   </div>
-                  <div className="text-xs font-normal leading-relaxed text-slate-200">
+                  <div className="mt-0.5 text-[11.5px] leading-snug text-[var(--text-secondary)]">
                     {ev.message}
                   </div>
                 </div>
@@ -146,6 +126,6 @@ export const EventLogDrawer: React.FC<EventLogDrawerProps> = ({
           </div>
         )}
       </div>
-    </aside>
+    </motion.aside>
   );
 };

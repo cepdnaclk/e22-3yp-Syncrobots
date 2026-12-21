@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
@@ -24,7 +24,7 @@ interface AnalyticsPanelProps {
   onStopReplay: () => Promise<void>;
 }
 
-const DeltaCell: React.FC<{ value: number; unit?: string; lowerIsBetter?: boolean }> = ({
+const DeltaChip: React.FC<{ value: number; unit?: string; lowerIsBetter?: boolean }> = ({
   value,
   unit = '',
   lowerIsBetter = true,
@@ -33,13 +33,21 @@ const DeltaCell: React.FC<{ value: number; unit?: string; lowerIsBetter?: boolea
   const sign = value > 0 ? '+' : '';
   return (
     <span
-      className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${
-        value === 0
-          ? 'bg-slate-800 text-slate-400'
-          : isGood
-          ? 'bg-emerald-500/12 text-emerald-300 ring-1 ring-emerald-500/30'
-          : 'bg-rose-500/12 text-rose-300 ring-1 ring-rose-500/30'
-      }`}
+      className="inline-flex items-center rounded-sm px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums"
+      style={{
+        color:
+          value === 0
+            ? 'var(--text-muted)'
+            : isGood
+            ? 'var(--status-online)'
+            : 'var(--status-offline)',
+        backgroundColor:
+          value === 0
+            ? 'var(--bg-surface)'
+            : isGood
+            ? 'rgba(16, 185, 129, 0.12)'
+            : 'rgba(244, 63, 94, 0.12)',
+      }}
     >
       {sign}
       {value}
@@ -52,74 +60,81 @@ const TimeSeriesChart: React.FC<{
   series: SessionAnalytics['timeseries_1s'];
 }> = ({ series }) => {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const pktGradId = useId().replace(/:/g, '') + 'p';
+  const latGradId = useId().replace(/:/g, '') + 'l';
 
   if (series.length < 2) {
     return (
-      <div className="flex h-36 items-center justify-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-500 dark:border-slate-800">
-        Not enough 1-second buckets to render a time-series chart.
+      <div className="flex h-40 items-center justify-center rounded-md border border-dashed border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
+        Not enough 1-second buckets to render time-series rollup.
       </div>
     );
   }
 
   const W = 720;
-  const H = 160;
-  const padX = 12;
-  const padY = 16;
+  const H = 170;
+  const padL = 40;
+  const padR = 14;
+  const padT = 16;
+  const padB = 22;
+  const innerW = W - padL - padR;
+  const innerH = H - padT - padB;
 
   const maxPkt = Math.max(1, ...series.map((d) => d.packet_count));
   const maxLat = Math.max(0.5, ...series.map((d) => d.p95_e2e_latency_ms));
 
-  const getCoord = (i: number, val: number, maxVal: number) => {
-    const x = padX + (i / (series.length - 1)) * (W - padX * 2);
-    const y = H - padY - (val / maxVal) * (H - padY * 2);
-    return { x, y };
-  };
+  const getCoord = (i: number, val: number, maxVal: number) => ({
+    x: padL + (i / (series.length - 1)) * innerW,
+    y: padT + (1 - val / maxVal) * innerH,
+  });
 
-  const pktPoints = series
+  const pktLine = series
     .map((d, i) => {
       const { x, y } = getCoord(i, d.packet_count, maxPkt);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(' ');
+  const pktArea = `${padL},${H - padB} ${pktLine} ${W - padR},${H - padB}`;
 
-  const latPoints = series
+  const latLine = series
     .map((d, i) => {
       const { x, y } = getCoord(i, d.p95_e2e_latency_ms, maxLat);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(' ');
+  const latArea = `${padL},${H - padB} ${latLine} ${W - padR},${H - padB}`;
 
   const hovered = hoverIdx !== null ? series[hoverIdx] : null;
   const hx = hoverIdx !== null ? getCoord(hoverIdx, 0, 1).x : 0;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-slate-50 p-3.5 dark:border-slate-800/80 dark:bg-[#060911]">
+    <div className="overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200">
-          <TrendingUp className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-          <span>1-Second Materialized View Rollup ({series.length}s)</span>
+        <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+          <TrendingUp className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+          <span>1-second materialized rollup ({series.length}s)</span>
         </div>
-        <div className="flex flex-wrap items-center gap-4 tabular-nums">
+        <div className="flex flex-wrap items-center gap-4 font-mono text-[10.5px] tabular-nums">
           {hovered ? (
-            <span className="rounded-md bg-white px-2 py-0.5 font-semibold text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700">
+            <span className="rounded-sm border border-[var(--border-strong)] bg-[var(--bg-shell)] px-2 py-0.5 font-semibold text-[var(--text-primary)]">
               {hovered.bucket_sec ? hovered.bucket_sec.slice(11, 19) : ''} ·{' '}
-              <span className="text-sky-600 dark:text-sky-300">{hovered.packet_count} pkt/s</span> ·{' '}
-              <span className="text-amber-600 dark:text-amber-300">p95 {hovered.p95_e2e_latency_ms} ms</span>
+              <span className="text-[var(--accent-primary)]">{hovered.packet_count} pkt/s</span> ·{' '}
+              <span className="text-[var(--status-stale)]">p95 {hovered.p95_e2e_latency_ms} ms</span>
             </span>
           ) : (
             <>
-              <span className="inline-flex items-center gap-1.5 font-medium text-sky-700 dark:text-sky-300">
-                <span className="h-2 w-2 rounded-full bg-sky-500 dark:bg-sky-400" /> Packet Rate (peak {maxPkt}/s)
+              <span className="inline-flex items-center gap-1.5 text-[var(--accent-primary)]">
+                <span className="h-2 w-2 rounded-full bg-[var(--accent-primary)]" /> Rate (peak {maxPkt}/s)
               </span>
-              <span className="inline-flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-300">
-                <span className="h-2 w-2 rounded-full bg-amber-500 dark:bg-amber-400" /> p95 Latency (peak {maxLat.toFixed(2)} ms)
+              <span className="inline-flex items-center gap-1.5 text-[var(--status-stale)]">
+                <span className="h-2 w-2 rounded-full bg-[var(--status-stale)]" /> p95 latency (peak {maxLat.toFixed(2)} ms)
               </span>
             </>
           )}
         </div>
       </div>
 
-      <div className="relative h-36 w-full overflow-hidden rounded-lg">
+      <div className="relative h-44 w-full overflow-hidden">
         <svg
           viewBox={`0 0 ${W} ${H}`}
           preserveAspectRatio="none"
@@ -127,48 +142,77 @@ const TimeSeriesChart: React.FC<{
           onMouseLeave={() => setHoverIdx(null)}
           onMouseMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
-            const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            const relX = Math.max(0, Math.min(1, (e.clientX - rect.left - (padL / W) * rect.width) / ((innerW / W) * rect.width)));
             const idx = Math.round(relX * (series.length - 1));
             setHoverIdx(Math.max(0, Math.min(series.length - 1, idx)));
           }}
         >
-          {[0.25, 0.5, 0.75].map((f) => (
-            <line
-              key={f}
-              x1={padX}
-              y1={padY + f * (H - padY * 2)}
-              x2={W - padX}
-              y2={padY + f * (H - padY * 2)}
-              stroke="currentColor"
-              vectorEffect="non-scaling-stroke"
-              className="text-slate-200 dark:text-slate-800/80"
-              strokeDasharray="3 3"
-            />
-          ))}
+          <defs>
+            <linearGradient id={pktGradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0.0" />
+            </linearGradient>
+            <linearGradient id={latGradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.16" />
+              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.0" />
+            </linearGradient>
+          </defs>
+
+          {[0, 0.5, 1].map((f) => {
+            const y = padT + f * innerH;
+            const labelVal = Math.round((1 - f) * maxPkt);
+            return (
+              <g key={f}>
+                <line
+                  x1={padL}
+                  y1={y}
+                  x2={W - padR}
+                  y2={y}
+                  stroke="currentColor"
+                  vectorEffect="non-scaling-stroke"
+                  className="text-slate-300/60 dark:text-slate-800"
+                  strokeDasharray="3 3"
+                />
+                <text
+                  x={padL - 6}
+                  y={y + 3}
+                  textAnchor="end"
+                  fill="currentColor"
+                  className="text-slate-500"
+                  fontSize={9}
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {labelVal}
+                </text>
+              </g>
+            );
+          })}
+
+          <polygon fill={`url(#${pktGradId})`} points={pktArea} />
+          <polygon fill={`url(#${latGradId})`} points={latArea} />
           <polyline
             fill="none"
             stroke="#0ea5e9"
             strokeWidth="2"
             vectorEffect="non-scaling-stroke"
-            strokeLinecap="round"
             strokeLinejoin="round"
-            points={pktPoints}
+            points={pktLine}
           />
           <polyline
             fill="none"
             stroke="#f59e0b"
-            strokeWidth="2"
+            strokeWidth="1.8"
             vectorEffect="non-scaling-stroke"
-            strokeLinecap="round"
             strokeLinejoin="round"
-            points={latPoints}
+            points={latLine}
           />
+
           {hoverIdx !== null && hovered && (
             <line
               x1={hx}
-              y1={padY}
+              y1={padT}
               x2={hx}
-              y2={H - padY}
+              y2={H - padB}
               stroke="#64748b"
               strokeWidth="1"
               vectorEffect="non-scaling-stroke"
@@ -263,41 +307,41 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
   );
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Toolbar: Search, Replay Speed, Refresh */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-[#0C121E]/90 p-3.5">
-        <div className="relative flex-1 min-w-[220px] max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+    <div className="flex flex-col gap-4">
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-shell)] p-3">
+        <div className="relative min-w-[220px] max-w-sm flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter sessions by name or ID..."
-            className="w-full rounded-xl border border-slate-800 bg-slate-950/70 py-1.5 pl-9 pr-3 text-xs text-slate-200 placeholder-slate-500 focus:border-sky-500/50 focus:outline-none"
+            className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1.5 pl-9 pr-3 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-1.5">
-            <Clock className="h-3.5 w-3.5 text-slate-400" />
-            <label htmlFor="replay-speed" className="font-medium text-slate-400">
-              Replay speed
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-[11px]">
+            <Clock className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+            <label htmlFor="replay-speed" className="text-[var(--text-muted)]">
+              SPEED
             </label>
             <select
               id="replay-speed"
               value={replaySpeed}
               onChange={(e) => setReplaySpeed(Number(e.target.value))}
-              className="cursor-pointer bg-transparent font-semibold text-slate-100 focus:outline-none"
+              className="cursor-pointer bg-transparent font-semibold text-[var(--text-primary)] focus:outline-none"
             >
-              <option value={0.5} className="bg-slate-900">0.5x</option>
-              <option value={1} className="bg-slate-900">1.0x</option>
-              <option value={2} className="bg-slate-900">2.0x</option>
+              <option value={0.5} className="bg-[var(--bg-shell)]">0.5x</option>
+              <option value={1} className="bg-[var(--bg-shell)]">1.0x</option>
+              <option value={2} className="bg-[var(--bg-shell)]">2.0x</option>
             </select>
           </div>
 
           <button
             onClick={() => void loadSessions()}
-            className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-1.5 font-semibold text-slate-200 transition-colors hover:border-sky-500/40 hover:text-sky-200"
+            className="flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -306,40 +350,38 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-200">
+        <div className="rounded-md border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 font-mono text-xs text-rose-600 dark:text-rose-200">
           {error}
         </div>
       )}
 
-      {/* A/B Compare Selector Bar */}
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800/80 bg-[#0C121E]/90 p-3.5 text-xs">
-        <div className="flex items-center gap-2 font-semibold text-slate-200">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/10 text-sky-400">
-            <ArrowLeftRight className="h-3.5 w-3.5" />
-          </span>
-          <span>A/B Run Comparison</span>
+      {/* A/B Compare Bar */}
+      <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-shell)] p-3 text-xs">
+        <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+          <ArrowLeftRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+          <span>A/B compare</span>
         </div>
         <select
           value={selectedA}
           onChange={(e) => setSelectedA(e.target.value)}
           aria-label="Select Run A"
-          className="cursor-pointer rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-slate-200 focus:border-sky-500/50 focus:outline-none"
+          className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
         >
-          <option value="">Select Run A...</option>
+          <option value="">Select run A...</option>
           {sessions.map((s) => (
             <option key={s.session_id} value={s.session_id}>
               {s.name} ({s.row_count} pkts)
             </option>
           ))}
         </select>
-        <span className="font-medium text-slate-500">vs</span>
+        <span className="font-mono text-[10px] text-[var(--text-muted)]">VS</span>
         <select
           value={selectedB}
           onChange={(e) => setSelectedB(e.target.value)}
           aria-label="Select Run B"
-          className="cursor-pointer rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-slate-200 focus:border-sky-500/50 focus:outline-none"
+          className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
         >
-          <option value="">Select Run B...</option>
+          <option value="">Select run B...</option>
           {sessions.map((s) => (
             <option key={s.session_id} value={s.session_id}>
               {s.name} ({s.row_count} pkts)
@@ -349,91 +391,97 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
         <button
           disabled={!selectedA || !selectedB || selectedA === selectedB}
           onClick={() => void runCompare()}
-          className="cursor-pointer rounded-xl bg-sky-500/15 px-3.5 py-1.5 font-semibold text-sky-200 ring-1 ring-sky-500/40 transition-colors hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+          className="cursor-pointer rounded-md border border-[var(--border-strong)] bg-[var(--accent-soft)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--accent-primary)] transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Compare A vs B
+          COMPARE
         </button>
       </div>
 
-      {/* Recorded Sessions Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-800/80 bg-[#0C121E]/90">
+      {/* Sessions Table */}
+      <div className="overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-shell)]">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800/80 bg-slate-950/60 text-[11px] font-semibold text-slate-400">
+            <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
               <tr>
-                <th className="px-4 py-3">Session Name</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Nodes</th>
-                <th className="px-4 py-3">Packets</th>
-                <th className="px-4 py-3">Started (UTC)</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-4 py-2.5 font-medium">Session</th>
+                <th className="px-4 py-2.5 font-medium">Status</th>
+                <th className="px-4 py-2.5 font-medium">Nodes</th>
+                <th className="px-4 py-2.5 font-medium">Packets</th>
+                <th className="px-4 py-2.5 font-medium">Started (UTC)</th>
+                <th className="px-4 py-2.5 text-right font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-[var(--border-subtle)]">
               {filteredSessions.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
+                  <td colSpan={6} className="px-4 py-10 text-center text-[var(--text-muted)]">
                     {sessions.length === 0
-                      ? 'No recorded sessions yet. Click Start Recording in the top bar while robots are streaming.'
-                      : 'No sessions match your search filter.'}
+                      ? 'No recorded sessions yet. Use REC in the command ribbon while robots are streaming.'
+                      : 'No sessions match your filter.'}
                   </td>
                 </tr>
               ) : (
                 filteredSessions.map((s) => {
                   const thisReplaying = isReplaying && replaySessionId === s.session_id;
                   return (
-                    <tr key={s.session_id} className="transition-colors hover:bg-slate-800/30">
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-100">{s.name}</div>
-                        <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                    <tr
+                      key={s.session_id}
+                      className="transition-colors hover:bg-[var(--bg-surface)]"
+                    >
+                      <td className="px-4 py-2.5">
+                        <div className="font-semibold text-[var(--text-primary)]">{s.name}</div>
+                        <div className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
                           {s.session_id}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-2.5">
                         <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
-                            s.status === 'RECORDING'
-                              ? 'bg-rose-500/15 text-rose-300 ring-rose-500/30'
-                              : 'bg-emerald-500/12 text-emerald-300 ring-emerald-500/30'
-                          }`}
+                          className="inline-flex rounded-sm px-2 py-0.5 font-mono text-[10px] font-semibold"
+                          style={{
+                            color: s.status === 'RECORDING' ? 'var(--status-offline)' : 'var(--status-online)',
+                            backgroundColor:
+                              s.status === 'RECORDING'
+                                ? 'rgba(244, 63, 94, 0.12)'
+                                : 'rgba(16, 185, 129, 0.12)',
+                          }}
                         >
-                          {s.status === 'RECORDING' ? 'Recording' : 'Completed'}
+                          {s.status}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-medium tabular-nums text-slate-300">
+                      <td className="px-4 py-2.5 font-mono tabular-nums text-[var(--text-secondary)]">
                         {s.robot_count}
                       </td>
-                      <td className="px-4 py-3 font-medium tabular-nums text-slate-200">
+                      <td className="px-4 py-2.5 font-mono font-semibold tabular-nums text-[var(--text-primary)]">
                         {s.row_count.toLocaleString()}
                       </td>
-                      <td className="px-4 py-3 tabular-nums text-slate-400">
+                      <td className="px-4 py-2.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
                         {s.started_at ? s.started_at.slice(0, 19).replace('T', ' ') : '—'}
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
+                      <td className="px-4 py-2.5 text-right">
+                        <div className="inline-flex items-center gap-1.5">
                           <button
                             onClick={() => void loadSingle(s.session_id)}
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition-colors hover:border-sky-500/40 hover:text-sky-200"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-[10px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
                           >
-                            <BarChart3 className="h-3 w-3 text-sky-400" />
-                            Inspect
+                            <BarChart3 className="h-3 w-3" />
+                            INSPECT
                           </button>
                           {thisReplaying ? (
                             <button
                               onClick={() => void onStopReplay()}
-                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-500/40"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 font-mono text-[10px] font-semibold text-amber-600 dark:text-amber-200"
                             >
-                              <Square className="h-3 w-3 fill-current" />
-                              Stop
+                              <Square className="h-2.5 w-2.5 fill-current" />
+                              STOP
                             </button>
                           ) : (
                             <button
                               disabled={s.row_count === 0}
                               onClick={() => void onStartReplay(s.session_id, replaySpeed)}
-                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-500/15 px-2.5 py-1 text-[11px] font-semibold text-indigo-200 ring-1 ring-indigo-500/40 transition-colors hover:bg-indigo-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1 font-mono text-[10px] font-semibold text-indigo-600 transition-colors hover:bg-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-40 dark:text-indigo-300"
                             >
-                              <Play className="h-3 w-3 fill-current" />
-                              Replay
+                              <Play className="h-2.5 w-2.5 fill-current" />
+                              REPLAY
                             </button>
                           )}
                         </div>
@@ -447,29 +495,29 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
         </div>
       </div>
 
-      {/* Single Session Detailed Analytics */}
+      {/* Single Session Report */}
       {singleAnalytics && (
-        <section className="flex flex-col gap-4 rounded-2xl border border-slate-800/80 bg-[#0C121E]/95 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3.5">
+        <section className="flex flex-col gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-shell)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
             <div>
-              <h3 className="text-sm font-bold tracking-tight text-slate-100">
-                Session Report: {singleAnalytics.session.name}
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                {singleAnalytics.session.name}
               </h3>
-              <p className="mt-0.5 text-xs text-slate-400 tabular-nums">
+              <p className="font-mono text-[10.5px] text-[var(--text-muted)]">
                 {singleAnalytics.session.session_id}
               </p>
             </div>
-            <div className="flex flex-wrap gap-4 text-xs tabular-nums">
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-1.5">
-                <span className="text-slate-400">p50 / p95 / p99: </span>
-                <strong className="font-semibold text-sky-200">
+            <div className="flex flex-wrap gap-2.5 font-mono text-[11px] tabular-nums">
+              <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1">
+                <span className="text-[var(--text-muted)]">p50/p95/p99 </span>
+                <strong className="text-[var(--accent-primary)]">
                   {singleAnalytics.summary.p50_ms} / {singleAnalytics.summary.p95_ms} /{' '}
                   {singleAnalytics.summary.p99_ms} ms
                 </strong>
               </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-1.5">
-                <span className="text-slate-400">Dropped sequences: </span>
-                <strong className="font-semibold text-amber-300">
+              <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1">
+                <span className="text-[var(--text-muted)]">DROPS </span>
+                <strong className="text-[var(--status-stale)]">
                   {singleAnalytics.summary.total_dropped_seq}
                 </strong>
               </div>
@@ -479,129 +527,134 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
           <TimeSeriesChart series={singleAnalytics.timeseries_1s} />
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs tabular-nums">
-              <thead className="border-b border-slate-800 text-[11px] font-semibold text-slate-400">
+            <table className="w-full text-left font-mono text-[11px] tabular-nums">
+              <thead className="border-b border-[var(--border-subtle)] text-[10px] uppercase text-[var(--text-muted)]">
                 <tr>
-                  <th className="py-2.5 pr-3">Robot</th>
-                  <th className="py-2.5 pr-3">Packets</th>
-                  <th className="py-2.5 pr-3">Rate (Hz)</th>
-                  <th className="py-2.5 pr-3">Dropped</th>
-                  <th className="py-2.5 pr-3">p50 / p95 / p99 (ms)</th>
-                  <th className="py-2.5 pr-3">IMU Noise (ax / gz σ)</th>
-                  <th className="py-2.5">UWB Min / Avg / Max (m)</th>
+                  <th className="py-2 pr-3 font-medium">Robot</th>
+                  <th className="py-2 pr-3 font-medium">Packets</th>
+                  <th className="py-2 pr-3 font-medium">Rate</th>
+                  <th className="py-2 pr-3 font-medium">Drops</th>
+                  <th className="py-2 pr-3 font-medium">p50/p95/p99 (ms)</th>
+                  <th className="py-2 pr-3 font-medium">Hop (GW→BR / BR→AP)</th>
+                  <th className="py-2 pr-3 font-medium">IMU σ (ax / gz)</th>
+                  <th className="py-2 font-medium">UWB min/avg/max</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {singleAnalytics.per_robot.map((r) => (
-                  <tr key={r.assigned_id}>
-                    <td className="py-2.5 pr-3 font-semibold text-sky-300">{r.assigned_id}</td>
-                    <td className="py-2.5 pr-3 text-slate-200">{r.packet_count}</td>
-                    <td className="py-2.5 pr-3 text-emerald-300">{r.avg_packet_rate_hz}</td>
-                    <td className="py-2.5 pr-3 text-amber-300">{r.dropped_seq_count}</td>
-                    <td className="py-2.5 pr-3 text-slate-200">
-                      {r.latency_p50_ms} / {r.latency_p95_ms} / {r.latency_p99_ms}
-                    </td>
-                    <td className="py-2.5 pr-3 text-violet-300">
-                      {r.imu_noise.ax_std} / {r.imu_noise.gz_std}
-                    </td>
-                    <td className="py-2.5 text-amber-200">
-                      {r.uwb_stats.min_m} / {r.uwb_stats.avg_m} / {r.uwb_stats.max_m}
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {singleAnalytics.per_robot.map((r) => {
+                  const totalHop = Math.max(0.01, r.avg_gw_to_brain_ms + r.avg_brain_to_app_ms);
+                  const gwPct = (r.avg_gw_to_brain_ms / totalHop) * 100;
+                  return (
+                    <tr key={r.assigned_id}>
+                      <td className="py-2.5 pr-3 font-semibold text-[var(--accent-primary)]">
+                        {r.assigned_id}
+                      </td>
+                      <td className="py-2.5 pr-3 text-[var(--text-primary)]">{r.packet_count}</td>
+                      <td className="py-2.5 pr-3 text-[var(--status-online)]">
+                        {r.avg_packet_rate_hz} Hz
+                      </td>
+                      <td className="py-2.5 pr-3 text-[var(--status-stale)]">
+                        {r.dropped_seq_count}
+                      </td>
+                      <td className="py-2.5 pr-3 text-[var(--text-primary)]">
+                        {r.latency_p50_ms} / {r.latency_p95_ms} / {r.latency_p99_ms}
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <div className="flex flex-col gap-1">
+                          <span className="text-[10px] text-[var(--text-secondary)]">
+                            {r.avg_gw_to_brain_ms} / {r.avg_brain_to_app_ms} ms
+                          </span>
+                          <div className="flex h-1 w-24 overflow-hidden rounded-full bg-[var(--border-subtle)]">
+                            <div className="h-full bg-sky-500" style={{ width: `${gwPct}%` }} />
+                            <div className="h-full bg-indigo-500" style={{ width: `${100 - gwPct}%` }} />
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-3 text-[var(--signal-gyro)]">
+                        {r.imu_noise.ax_std} / {r.imu_noise.gz_std}
+                      </td>
+                      <td className="py-2.5 text-[var(--text-primary)]">
+                        {r.uwb_stats.min_m} / {r.uwb_stats.avg_m} / {r.uwb_stats.max_m} m
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </section>
       )}
 
-      {/* Side-by-Side A/B Comparison */}
+      {/* A/B Comparison */}
       {compareData && (
-        <section className="rounded-2xl border border-sky-500/30 bg-[#0C121E]/95 p-5 text-xs">
-          <h3 className="mb-3.5 text-sm font-bold tracking-tight text-slate-100">
-            A/B Run Comparison: <span className="text-sky-300">{compareData.session_a.session.name}</span>{' '}
-            <span className="text-slate-500">vs</span>{' '}
-            <span className="text-indigo-300">{compareData.session_b.session.name}</span>
+        <section className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-shell)] p-4 text-xs">
+          <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">
+            A/B comparison:{' '}
+            <span className="text-[var(--accent-primary)]">{compareData.session_a.session.name}</span>{' '}
+            <span className="text-[var(--text-muted)]">vs</span>{' '}
+            <span className="text-[var(--signal-gyro)]">{compareData.session_b.session.name}</span>
           </h3>
           <div className="overflow-x-auto">
-            <table className="w-full text-left tabular-nums">
-              <thead className="border-b border-slate-800 text-[11px] font-semibold text-slate-400">
+            <table className="w-full text-left font-mono text-[11px] tabular-nums">
+              <thead className="border-b border-[var(--border-subtle)] text-[10px] uppercase text-[var(--text-muted)]">
                 <tr>
-                  <th className="py-2.5 pr-4">Metric</th>
-                  <th className="py-2.5 pr-4">Run A ({compareData.session_a.session.name})</th>
-                  <th className="py-2.5 pr-4">Run B ({compareData.session_b.session.name})</th>
-                  <th className="py-2.5">Delta (B − A)</th>
+                  <th className="py-2 pr-4 font-medium">Metric</th>
+                  <th className="py-2 pr-4 font-medium">Run A</th>
+                  <th className="py-2 pr-4 font-medium">Run B</th>
+                  <th className="py-2 font-medium">Delta (B − A)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-[var(--border-subtle)]">
                 <tr>
-                  <td className="py-2.5 pr-4 text-slate-400">Total packets</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_a.summary.total_packets}</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_b.summary.total_packets}</td>
-                  <td className="py-2.5 font-medium text-slate-300">
+                  <td className="py-2 pr-4 font-sans text-[var(--text-secondary)]">Total packets</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_a.summary.total_packets}</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_b.summary.total_packets}</td>
+                  <td className="py-2 text-[var(--text-secondary)]">
                     {compareData.session_b.summary.total_packets -
                       compareData.session_a.summary.total_packets}
                   </td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 pr-4 text-slate-400">Latency p50 (ms)</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_a.summary.p50_ms}</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_b.summary.p50_ms}</td>
-                  <td className="py-2.5">
-                    <DeltaCell value={compareData.deltas.p50_ms} unit=" ms" />
-                  </td>
+                  <td className="py-2 pr-4 font-sans text-[var(--text-secondary)]">Latency p50 (ms)</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_a.summary.p50_ms}</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_b.summary.p50_ms}</td>
+                  <td className="py-2"><DeltaChip value={compareData.deltas.p50_ms} unit=" ms" /></td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 pr-4 text-slate-400">Latency p95 (ms)</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_a.summary.p95_ms}</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_b.summary.p95_ms}</td>
-                  <td className="py-2.5">
-                    <DeltaCell value={compareData.deltas.p95_ms} unit=" ms" />
-                  </td>
+                  <td className="py-2 pr-4 font-sans text-[var(--text-secondary)]">Latency p95 (ms)</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_a.summary.p95_ms}</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_b.summary.p95_ms}</td>
+                  <td className="py-2"><DeltaChip value={compareData.deltas.p95_ms} unit=" ms" /></td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 pr-4 text-slate-400">Latency p99 (ms)</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_a.summary.p99_ms}</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_b.summary.p99_ms}</td>
-                  <td className="py-2.5">
-                    <DeltaCell value={compareData.deltas.p99_ms} unit=" ms" />
-                  </td>
+                  <td className="py-2 pr-4 font-sans text-[var(--text-secondary)]">Latency p99 (ms)</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_a.summary.p99_ms}</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_b.summary.p99_ms}</td>
+                  <td className="py-2"><DeltaChip value={compareData.deltas.p99_ms} unit=" ms" /></td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 pr-4 text-slate-400">Dropped sequence count</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_a.summary.total_dropped_seq}</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_b.summary.total_dropped_seq}</td>
-                  <td className="py-2.5">
-                    <DeltaCell value={compareData.deltas.total_dropped_seq} />
-                  </td>
+                  <td className="py-2 pr-4 font-sans text-[var(--text-secondary)]">Dropped sequence count</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_a.summary.total_dropped_seq}</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_b.summary.total_dropped_seq}</td>
+                  <td className="py-2"><DeltaChip value={compareData.deltas.total_dropped_seq} /></td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 pr-4 text-slate-400">IMU accel noise (ax σ)</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_a.summary.accel_ax_std}</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_b.summary.accel_ax_std}</td>
-                  <td className="py-2.5">
-                    <DeltaCell value={compareData.deltas.accel_ax_std} />
-                  </td>
+                  <td className="py-2 pr-4 font-sans text-[var(--text-secondary)]">IMU accel noise (ax σ)</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_a.summary.accel_ax_std}</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_b.summary.accel_ax_std}</td>
+                  <td className="py-2"><DeltaChip value={compareData.deltas.accel_ax_std} /></td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 pr-4 text-slate-400">IMU gyro noise (gz σ)</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_a.summary.gyro_gz_std}</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_b.summary.gyro_gz_std}</td>
-                  <td className="py-2.5">
-                    <DeltaCell value={compareData.deltas.gyro_gz_std} />
-                  </td>
+                  <td className="py-2 pr-4 font-sans text-[var(--text-secondary)]">IMU gyro noise (gz σ)</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_a.summary.gyro_gz_std}</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_b.summary.gyro_gz_std}</td>
+                  <td className="py-2"><DeltaChip value={compareData.deltas.gyro_gz_std} /></td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 pr-4 text-slate-400">Avg UWB peer distance (m)</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_a.summary.avg_uwb_distance_m}</td>
-                  <td className="py-2.5 pr-4 font-medium">{compareData.session_b.summary.avg_uwb_distance_m}</td>
-                  <td className="py-2.5">
-                    <DeltaCell
-                      value={compareData.deltas.avg_uwb_distance_m}
-                      unit=" m"
-                      lowerIsBetter={false}
-                    />
-                  </td>
+                  <td className="py-2 pr-4 font-sans text-[var(--text-secondary)]">Avg UWB distance (m)</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_a.summary.avg_uwb_distance_m}</td>
+                  <td className="py-2 pr-4 text-[var(--text-primary)]">{compareData.session_b.summary.avg_uwb_distance_m}</td>
+                  <td className="py-2"><DeltaChip value={compareData.deltas.avg_uwb_distance_m} unit=" m" lowerIsBetter={false} /></td>
                 </tr>
               </tbody>
             </table>

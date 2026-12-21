@@ -5,6 +5,7 @@ import { AnalyticsPanel } from './components/AnalyticsPanel';
 import { EventLogDrawer } from './components/EventLogDrawer';
 import { FleetKpiStrip } from './components/FleetKpiStrip';
 import { HeaderBar } from './components/HeaderBar';
+import { ReplayBar } from './components/ReplayBar';
 import { RobotCard } from './components/RobotCard';
 import { type DashboardTab, Sidebar } from './components/Sidebar';
 import { TopologyView } from './components/TopologyView';
@@ -21,7 +22,8 @@ type StatusFilter = 'ALL' | RobotStatus;
 export const App: React.FC = () => {
   const { wsConnected, system, robots, metrics, events, clearEvents } =
     useTelemetryStream();
-  const { theme } = useTheme();
+  const { theme, toggleTheme } = useTheme();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [eventLogOpen, setEventLogOpen] = useState(true);
   const [activeTab, setActiveTab] = useState<DashboardTab>('live');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
@@ -46,7 +48,7 @@ export const App: React.FC = () => {
       { method: 'POST' }
     );
     if (res.ok) {
-      setActiveTab('live');
+      setActiveTab('topology');
     }
   };
 
@@ -70,14 +72,20 @@ export const App: React.FC = () => {
     ? robots.find((r) => r.assigned_id === inspectedRobotId) ?? null
     : null;
 
+  const isReplay = system.observability.mode === 'REPLAY';
+
   return (
     <MotionConfig reducedMotion="user">
-      <div className="flex min-h-screen bg-[#070B12] text-slate-100">
+      <div className="flex min-h-[100dvh] bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-200">
         <Sidebar
           activeTab={activeTab}
           onChangeTab={setActiveTab}
           wsConnected={wsConnected}
           system={system}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -91,12 +99,23 @@ export const App: React.FC = () => {
             onToggleEventLog={() => setEventLogOpen((v) => !v)}
             onStartRecording={handleStartRecording}
             onStopRecording={handleStopRecording}
-            onStopReplay={handleStopReplay}
+            theme={theme}
+            onToggleTheme={toggleTheme}
           />
 
+          <AnimatePresence>
+            {isReplay && (
+              <ReplayBar
+                sessionId={system.observability.replay_session_id}
+                progressPct={system.observability.replay_progress_pct}
+                onStop={handleStopReplay}
+              />
+            )}
+          </AnimatePresence>
+
           <div className="flex flex-1 flex-col lg:flex-row">
-            <main className="cps-grid-bg flex-1 p-4 sm:p-6">
-              <div className="mx-auto max-w-[1600px] space-y-5">
+            <main className="cps-grid-bg flex-1 p-4 sm:p-5">
+              <div className="mx-auto max-w-[1680px] space-y-4">
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={activeTab}
@@ -104,11 +123,11 @@ export const App: React.FC = () => {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.16, ease: 'easeOut' }}
-                    className="space-y-5"
+                    className="space-y-4"
                   >
                     {activeTab === 'analytics' ? (
                       <AnalyticsPanel
-                        isReplaying={system.observability.mode === 'REPLAY'}
+                        isReplaying={isReplay}
                         replaySessionId={system.observability.replay_session_id}
                         onStartReplay={handleStartReplay}
                         onStopReplay={handleStopReplay}
@@ -123,24 +142,24 @@ export const App: React.FC = () => {
                       <>
                         <FleetKpiStrip system={system} />
 
-                        {/* Fleet Filter & Search Bar */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-[#0C121E]/85 px-4 py-2.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                        {/* Filter & Search Bar */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-shell)] px-3.5 py-2">
+                          <div className="flex flex-wrap items-center gap-1">
                             {(
                               [
-                                { id: 'ALL', label: `All (${robots.length})` },
-                                { id: 'ONLINE', label: `Online (${system.counts.online})` },
-                                { id: 'STALE', label: `Stale (${system.counts.stale})` },
-                                { id: 'DISCONNECTED', label: `Offline (${system.counts.disconnected})` },
+                                { id: 'ALL', label: `All ${robots.length}` },
+                                { id: 'ONLINE', label: `Online ${system.counts.online}` },
+                                { id: 'STALE', label: `Stale ${system.counts.stale}` },
+                                { id: 'DISCONNECTED', label: `Offline ${system.counts.disconnected}` },
                               ] as const
                             ).map((f) => (
                               <button
                                 key={f.id}
                                 onClick={() => setStatusFilter(f.id)}
-                                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
+                                className={`cursor-pointer rounded-md px-2.5 py-1 font-mono text-[10.5px] font-semibold tabular-nums transition-colors ${
                                   statusFilter === f.id
-                                    ? 'bg-sky-500/15 text-sky-200 ring-1 ring-sky-500/30'
-                                    : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+                                    ? 'border border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
                                 }`}
                               >
                                 {f.label}
@@ -148,44 +167,45 @@ export const App: React.FC = () => {
                             ))}
                           </div>
 
-                          <div className="relative w-full sm:w-64">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                          <div className="relative w-full sm:w-60">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
                             <input
                               type="text"
                               value={nodeSearch}
                               onChange={(e) => setNodeSearch(e.target.value)}
-                              placeholder="Search node ID or MAC..."
+                              placeholder="Search ID or MAC..."
                               aria-label="Search fleet nodes"
-                              className="w-full rounded-xl border border-slate-800 bg-slate-950/70 py-1.5 pl-9 pr-3 text-xs text-slate-200 placeholder-slate-500 focus:border-sky-500/50 focus:outline-none"
+                              className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1 pl-8 pr-3 font-mono text-[11px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                             />
                           </div>
                         </div>
 
                         {robots.length === 0 ? (
-                          <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-[#0C121E]/60 p-8 text-center">
-                            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-500/10 text-sky-400 ring-1 ring-sky-500/30">
-                              <Radio className="h-7 w-7 animate-pulse" />
+                          <div className="flex min-h-[380px] flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--bg-shell)] p-8 text-center">
+                            <div className="relative mb-4 flex h-12 w-12 items-center justify-center rounded-md border border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+                              <span className="absolute inset-0 animate-pulse-ring rounded-md border border-[var(--accent-primary)]/40" />
+                              <Radio className="h-6 w-6" />
                             </div>
-                            <h3 className="text-base font-bold tracking-tight text-slate-100">
-                              Listening for Swarm Nodes
+                            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                              Listening for swarm nodes
                             </h3>
-                            <p className="mt-1.5 max-w-lg text-xs font-normal leading-relaxed text-slate-400">
+                            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[var(--text-secondary)]">
                               {wsConnected
-                                ? `Hardware Gateway is broadcasting UDP discovery beacons on port ${system.udp_beacon_port} (ws://${system.host_ip}:${system.ws_port}). Power on ESP32 robots or launch the mock swarm simulator to begin streaming.`
-                                : 'Connecting to App Service at ws://localhost:8000/ws/telemetry. Ensure Docker infrastructure and python run_dev.py are running.'}
+                                ? `Hardware Gateway is broadcasting UDP beacons on :${system.udp_beacon_port} (ws://${system.host_ip}:${system.ws_port}). Power on ESP32 nodes or launch the simulator.`
+                                : 'Connecting to App Service at ws://localhost:8000/ws/telemetry. Ensure Docker and python run_dev.py are running.'}
                             </p>
                             {wsConnected && (
-                              <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-2 text-xs font-medium text-sky-300">
+                              <div className="mt-4 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 font-mono text-[11px] text-[var(--accent-primary)]">
                                 python scripts/mock_robots.py --count 4 --rate 20
                               </div>
                             )}
                           </div>
                         ) : filteredRobots.length === 0 ? (
-                          <div className="rounded-2xl border border-slate-800/80 bg-[#0C121E]/60 p-10 text-center text-xs text-slate-400">
-                            No robot nodes match the selected filter or search query.
+                          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-shell)] p-10 text-center text-xs text-[var(--text-muted)]">
+                            No robot nodes match the selected filter.
                           </div>
                         ) : (
-                          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 2xl:grid-cols-3">
+                          <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2 2xl:grid-cols-3">
                             {filteredRobots.map((robot) => (
                               <RobotCard
                                 key={robot.assigned_id}
@@ -203,16 +223,19 @@ export const App: React.FC = () => {
               </div>
             </main>
 
-            <EventLogDrawer
-              open={eventLogOpen}
-              events={events}
-              onClose={() => setEventLogOpen(false)}
-              onClear={clearEvents}
-            />
+            <AnimatePresence>
+              {eventLogOpen && (
+                <EventLogDrawer
+                  events={events}
+                  onClose={() => setEventLogOpen(false)}
+                  onClear={clearEvents}
+                />
+              )}
+            </AnimatePresence>
           </div>
         </div>
 
-        {/* Single-Robot 3D Digital Twin Slide-Over Inspector */}
+        {/* Single-Robot 3D Digital Twin Inspector */}
         <AnimatePresence>
           {inspectedRobot && (
             <Suspense fallback={null}>

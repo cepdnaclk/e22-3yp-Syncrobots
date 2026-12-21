@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Grid, Html, Line, OrbitControls } from '@react-three/drei';
+import { ContactShadows, Grid, Html, Line, OrbitControls } from '@react-three/drei';
 import gsap from 'gsap';
 import * as THREE from 'three';
 import type { ComponentRef } from 'react';
 import type { ThemeMode } from '../../hooks/useTheme';
 import type { MetricEdge, MetricNode } from '../../utils/uwbLayout';
-import { RobotMesh3D } from './RobotMesh3D';
+import { type LabelMode, RobotMesh3D } from './RobotMesh3D';
 
 export type CameraPreset = 'isometric' | 'top' | 'side' | 'follow';
 
@@ -16,7 +16,7 @@ interface SwarmArena3DProps {
   boundingRadiusM: number;
   selectedId: string | null;
   onSelect: (id: string) => void;
-  showLabels: boolean;
+  labelMode: LabelMode;
   theme: ThemeMode;
   onWebGLFallback?: () => void;
 }
@@ -28,11 +28,11 @@ const UwbBeam3D: React.FC<{
   isDark: boolean;
 }> = ({ edge, highlighted, showLabel, isDark }) => {
   const pulseRef = useRef<THREE.Mesh>(null);
-  const y = 0.36;
+  const y = 0.34;
 
   useFrame((state) => {
     if (!pulseRef.current || !highlighted) return;
-    const t = (state.clock.elapsedTime * 0.65) % 1;
+    const t = (state.clock.elapsedTime * 0.55) % 1;
     pulseRef.current.position.set(
       THREE.MathUtils.lerp(edge.ax, edge.bx, t),
       y,
@@ -44,10 +44,10 @@ const UwbBeam3D: React.FC<{
   const mz = (edge.az + edge.bz) / 2;
   const beamColor = highlighted
     ? isDark
-      ? '#38bdf8'
+      ? '#22d3ee'
       : '#0284c7'
     : isDark
-    ? '#475569'
+    ? '#334155'
     : '#94a3b8';
 
   return (
@@ -58,30 +58,30 @@ const UwbBeam3D: React.FC<{
           [edge.bx, y, edge.bz],
         ]}
         color={beamColor}
-        lineWidth={highlighted ? 2.4 : 1.3}
+        lineWidth={highlighted ? 2.1 : 1.0}
         dashed={!highlighted}
-        dashSize={0.12}
-        gapSize={0.08}
+        dashSize={0.1}
+        gapSize={0.07}
       />
 
       {highlighted && (
         <mesh ref={pulseRef} position={[mx, y, mz]}>
-          <sphereGeometry args={[0.032, 12, 12]} />
-          <meshBasicMaterial color={isDark ? '#7dd3fc' : '#0284c7'} />
+          <sphereGeometry args={[0.024, 12, 12]} />
+          <meshBasicMaterial color={isDark ? '#67e8f9' : '#0284c7'} />
         </mesh>
       )}
 
       {showLabel && (
-        <Html position={[mx, y + 0.14, mz]} center distanceFactor={9} zIndexRange={[5, 0]}>
+        <Html position={[mx, y + 0.09, mz]} center zIndexRange={[5, 0]}>
           <div
-            className={`pointer-events-none select-none rounded-md px-1.5 py-0.5 text-[10px] font-semibold tabular-nums shadow-sm ${
+            className={`pointer-events-none select-none rounded-sm border px-1 py-[0.5px] font-mono text-[9px] font-semibold tabular-nums backdrop-blur-sm ${
               highlighted
                 ? isDark
-                  ? 'bg-sky-950/90 text-sky-200 ring-1 ring-sky-500/60'
-                  : 'bg-sky-50/95 text-sky-800 ring-1 ring-sky-300'
+                  ? 'border-cyan-500/50 bg-slate-950/90 text-cyan-200'
+                  : 'border-sky-400 bg-white/95 text-sky-800'
                 : isDark
-                ? 'bg-slate-900/85 text-slate-300 ring-1 ring-slate-700/70'
-                : 'bg-white/90 text-slate-700 ring-1 ring-slate-200'
+                ? 'border-slate-800 bg-slate-950/70 text-slate-400'
+                : 'border-slate-200 bg-white/85 text-slate-600'
             }`}
           >
             {edge.distanceM.toFixed(2)}m
@@ -105,23 +105,23 @@ const CameraRig: React.FC<{
     const controls = controlsRef.current;
     if (!controls) return;
 
-    const r = Math.max(2.2, boundingRadiusM * 1.45);
+    const r = Math.max(2.3, boundingRadiusM * 1.48);
     const reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const duration = reducedMotion ? 0 : 0.75;
+    const duration = reducedMotion ? 0 : 0.72;
 
-    let pos: [number, number, number] = [r * 0.95, r * 0.85, r * 1.1];
-    let target: [number, number, number] = [0, 0.15, 0];
+    let pos: [number, number, number] = [r * 0.92, r * 0.78, r * 1.12];
+    let target: [number, number, number] = [0, 0.14, 0];
 
     if (preset === 'top') {
       pos = [0, r * 1.65, 0.01];
       target = [0, 0, 0];
     } else if (preset === 'side') {
-      pos = [r * 1.35, r * 0.35, r * 0.45];
-      target = [0, 0.2, 0];
+      pos = [r * 1.32, r * 0.34, r * 0.42];
+      target = [0, 0.18, 0];
     } else if (preset === 'follow' && selectedNode) {
-      pos = [selectedNode.x + 1.35, 1.15, selectedNode.z + 1.45];
+      pos = [selectedNode.x + 1.25, 1.05, selectedNode.z + 1.35];
       target = [selectedNode.x, 0.2, selectedNode.z];
     }
 
@@ -149,7 +149,6 @@ const CameraRig: React.FC<{
     };
   }, [preset, presetTick, boundingRadiusM, selectedNode?.robot.assigned_id, camera]);
 
-  // Gently track selected robot when in Follow mode
   useFrame(() => {
     if (preset !== 'follow' || !selectedNode || !controlsRef.current) return;
     controlsRef.current.target.x = THREE.MathUtils.lerp(
@@ -171,9 +170,9 @@ const CameraRig: React.FC<{
       makeDefault
       enableDamping
       dampingFactor={0.08}
-      minDistance={1.0}
+      minDistance={0.95}
       maxDistance={16}
-      maxPolarAngle={Math.PI / 2 - 0.06}
+      maxPolarAngle={Math.PI / 2 - 0.05}
     />
   );
 };
@@ -184,7 +183,7 @@ export const SwarmArena3D: React.FC<SwarmArena3DProps> = ({
   boundingRadiusM,
   selectedId,
   onSelect,
-  showLabels,
+  labelMode,
   theme,
   onWebGLFallback,
 }) => {
@@ -197,9 +196,9 @@ export const SwarmArena3D: React.FC<SwarmArena3DProps> = ({
     [nodes, selectedId]
   );
 
-  const bgHex = isDark ? '#060911' : '#eef3f9';
-  const cellColor = isDark ? '#1e293b' : '#cbd5e1';
-  const sectionColor = isDark ? '#334155' : '#94a3b8';
+  const bgHex = isDark ? '#06080d' : '#eaedf2';
+  const cellColor = isDark ? '#182235' : '#cbd5e1';
+  const sectionColor = isDark ? '#2a3952' : '#94a3b8';
 
   const applyPreset = (p: CameraPreset) => {
     setPreset(p);
@@ -207,24 +206,27 @@ export const SwarmArena3D: React.FC<SwarmArena3DProps> = ({
   };
 
   return (
-    <div className="relative h-[420px] w-full overflow-hidden rounded-xl border border-slate-200/90 bg-[#eef3f9] dark:border-slate-800/80 dark:bg-[#060911]">
-      {/* Camera Preset Toolbar */}
-      <div className="absolute left-3 top-3 z-10 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/80 bg-white/85 p-1 backdrop-blur-md dark:border-slate-800/90 dark:bg-slate-950/80">
+    <div
+      className="relative h-[500px] w-full overflow-hidden rounded-md border border-[var(--border-subtle)] lg:h-[calc(100dvh-225px)] lg:min-h-[480px]"
+      style={{ backgroundColor: bgHex }}
+    >
+      {/* Compact Camera Preset Strip */}
+      <div className="absolute left-3 top-3 z-10 flex flex-wrap items-center gap-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-shell)]/85 p-0.5 backdrop-blur-md">
         {(
           [
-            { id: 'isometric', label: 'Isometric' },
-            { id: 'top', label: 'Top-Down' },
-            { id: 'side', label: 'Low Angle' },
-            { id: 'follow', label: 'Follow Node' },
+            { id: 'isometric', label: 'ISO' },
+            { id: 'top', label: 'TOP' },
+            { id: 'side', label: 'SIDE' },
+            { id: 'follow', label: 'FOLLOW' },
           ] as const
         ).map((cam) => (
           <button
             key={cam.id}
             onClick={() => applyPreset(cam.id)}
-            className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+            className={`cursor-pointer rounded-[4px] px-2.5 py-1 font-mono text-[10px] font-semibold tracking-wider transition-colors ${
               preset === cam.id
-                ? 'bg-sky-600 text-white shadow-sm dark:bg-sky-500/25 dark:text-sky-200 dark:ring-1 dark:ring-sky-500/40'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-200'
+                ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] ring-1 ring-[var(--border-strong)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             {cam.label}
@@ -233,24 +235,24 @@ export const SwarmArena3D: React.FC<SwarmArena3DProps> = ({
       </div>
 
       {/* Arena Scale Legend */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-lg border border-slate-200/80 bg-white/80 px-2.5 py-1 text-[10px] font-medium text-slate-600 backdrop-blur-sm dark:border-slate-800/80 dark:bg-slate-950/75 dark:text-slate-400">
-        Grid: 1.0 m sections · Drag to orbit · Scroll to zoom
+      <div className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-shell)]/80 px-2.5 py-1 font-mono text-[9.5px] text-[var(--text-muted)] backdrop-blur-sm">
+        GRID 1.0 m · RINGS 1 / 2 / 3 m · ORBIT / ZOOM
       </div>
 
       <Canvas
         shadows
         dpr={[1, 1.5]}
-        camera={{ position: [3.2, 2.8, 3.6], fov: 45, near: 0.1, far: 60 }}
+        camera={{ position: [3.2, 2.6, 3.6], fov: 44, near: 0.1, far: 60 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         fallback={
           <div className="flex h-full flex-col items-center justify-center p-6 text-center">
-            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-              WebGL is not available on this device.
+            <p className="text-sm font-semibold text-[var(--text-primary)]">
+              WebGL is unavailable on this device.
             </p>
             {onWebGLFallback && (
               <button
                 onClick={onWebGLFallback}
-                className="mt-3 cursor-pointer rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white"
+                className="mt-3 cursor-pointer rounded-md bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white"
               >
                 Switch to 2D Mesh
               </button>
@@ -261,30 +263,51 @@ export const SwarmArena3D: React.FC<SwarmArena3DProps> = ({
         <color attach="background" args={[bgHex]} />
         <fog attach="fog" args={[bgHex, 10, 26]} />
 
-        <ambientLight intensity={isDark ? 0.65 : 0.95} />
+        <ambientLight intensity={isDark ? 0.55 : 0.9} />
         <directionalLight
-          position={[5, 9, 6]}
-          intensity={isDark ? 1.1 : 1.35}
+          position={[5, 10, 6]}
+          intensity={isDark ? 1.15 : 1.35}
           castShadow
           shadow-mapSize-width={1024}
           shadow-mapSize-height={1024}
         />
         <hemisphereLight
-          args={[isDark ? '#38bdf8' : '#e0f2fe', isDark ? '#0f172a' : '#cbd5e1', 0.45]}
+          args={[isDark ? '#22d3ee' : '#e0f2fe', isDark ? '#0f172a' : '#cbd5e1', 0.45]}
         />
 
         {/* Calibrated 1 m x 1 m Lab Arena Grid */}
         <Grid
           args={[16, 16]}
           cellSize={0.5}
-          cellThickness={0.5}
+          cellThickness={0.45}
           cellColor={cellColor}
           sectionSize={1}
-          sectionThickness={1}
+          sectionThickness={0.95}
           sectionColor={sectionColor}
           fadeDistance={16}
-          fadeStrength={1.2}
+          fadeStrength={1.25}
           position={[0, 0, 0]}
+        />
+
+        {/* Range Reference Rings (1m, 2m, 3m) */}
+        {[1, 2, 3].map((radius) => (
+          <mesh key={radius} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]}>
+            <ringGeometry args={[radius - 0.008, radius + 0.008, 96]} />
+            <meshBasicMaterial
+              color={isDark ? '#22d3ee' : '#0284c7'}
+              transparent
+              opacity={isDark ? 0.14 : 0.16}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        ))}
+
+        <ContactShadows
+          position={[0, 0.001, 0]}
+          opacity={isDark ? 0.45 : 0.25}
+          scale={12}
+          blur={1.8}
+          far={2}
         />
 
         {/* Live 3D UWB Peer Ranging Beams */}
@@ -298,13 +321,13 @@ export const SwarmArena3D: React.FC<SwarmArena3DProps> = ({
               key={`${edge.a}-${edge.b}`}
               edge={edge}
               highlighted={highlighted}
-              showLabel={showLabels}
+              showLabel={labelMode === 'detail' || (labelMode === 'compact' && highlighted)}
               isDark={isDark}
             />
           );
         })}
 
-        {/* Procedural 3D ESP32 Robot Twins */}
+        {/* Engineering-Grade Procedural 3D Robot Twins */}
         {nodes.map((node) => (
           <RobotMesh3D
             key={node.robot.assigned_id}
@@ -312,7 +335,7 @@ export const SwarmArena3D: React.FC<SwarmArena3DProps> = ({
             position={[node.x, 0, node.z]}
             selected={selectedNode?.robot.assigned_id === node.robot.assigned_id}
             isDark={isDark}
-            showLabel={showLabels}
+            labelMode={labelMode}
             onSelect={onSelect}
           />
         ))}

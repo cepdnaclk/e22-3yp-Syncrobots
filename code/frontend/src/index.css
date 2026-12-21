@@ -2,6 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg-canvas: #eef1f5;
+  --bg-shell: #ffffff;
+  --bg-surface: #f8fafc;
+  --bg-elevated: #ffffff;
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent-primary: #0284c7;
+  --accent-soft: rgba(2, 132, 199, 0.09);
+  --status-online: #059669;
+  --status-stale: #d97706;
+  --status-offline: #e11d48;
+  --signal-gyro: #7c3aed;
+}
+
+html.dark {
+  --bg-canvas: #06080d;
+  --bg-shell: #0a0e16;
+  --bg-surface: #0e141f;
+  --bg-elevated: #131b29;
+  --border-subtle: rgba(148, 163, 184, 0.12);
+  --border-strong: rgba(148, 163, 184, 0.24);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent-primary: #22d3ee;
+  --accent-soft: rgba(34, 211, 238, 0.1);
+  --status-online: #10b981;
+  --status-stale: #f59e0b;
+  --status-offline: #f43f5e;
+  --signal-gyro: #a78bfa;
+}
+
 @layer base {
   html {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -10,7 +46,7 @@
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #1e293b #070b12;
+    scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
   }
 }
 
@@ -18,11 +54,31 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Precision Light Laboratory Coordinate Grid */
 .cps-grid-bg {
+  background-color: var(--bg-canvas);
   background-image:
-    radial-gradient(circle at 15% 0%, rgba(14, 165, 233, 0.06), transparent 40%),
-    radial-gradient(circle at 85% 10%, rgba(99, 102, 241, 0.05), transparent 35%),
-    linear-gradient(to right, rgba(148, 163, 184, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+    radial-gradient(circle at 10% 0%, rgba(2, 132, 199, 0.05), transparent 40%),
+    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 36px 36px, 36px 36px;
+}
+
+/* Obsidian Dark Aerospace Coordinate Grid */
+html.dark .cps-grid-bg {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(circle at 12% 0%, rgba(34, 211, 238, 0.055), transparent 38%),
+    radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.045), transparent 34%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

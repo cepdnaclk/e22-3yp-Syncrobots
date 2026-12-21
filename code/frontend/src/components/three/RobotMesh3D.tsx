@@ -4,13 +4,15 @@ import { Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import type { RobotSnapshot } from '../../types';
 
+export type LabelMode = 'compact' | 'detail' | 'off';
+
 interface RobotMesh3DProps {
   robot: RobotSnapshot;
   position: [number, number, number];
   selected?: boolean;
   isDark?: boolean;
   scale?: number;
-  showLabel?: boolean;
+  labelMode?: LabelMode;
   showVectors?: boolean;
   onSelect?: (id: string) => void;
 }
@@ -21,16 +23,20 @@ const STATUS_HEX: Record<string, string> = {
   DISCONNECTED: '#f43f5e',
 };
 
-const STANDOFF_POSITIONS: [number, number][] = [
-  [0.12, 0.12],
-  [-0.12, 0.12],
-  [0.12, -0.12],
-  [-0.12, -0.12],
+const STANDOFFS: [number, number][] = [
+  [0.125, 0.125],
+  [-0.125, 0.125],
+  [0.125, -0.125],
+  [-0.125, -0.125],
 ];
 
 /**
- * Procedural 3D digital twin of the Syncrobots 2-wheel double-deck ESP32 + DW3000 robot.
- * Animates wheel RPMs, IMU pitch/roll tilt, and yaw rate inside useFrame with zero React re-renders.
+ * Engineering-grade procedural digital twin of the SyncRobots double-deck
+ * differential-drive ESP32 + AiThinker BU-03 robot.
+ * - Rubber tire tread + machined aluminum hub & spokes (rotates with wheel RPM)
+ * - N20 motor gearbox housings + rear caster grounding 3-point stance
+ * - Double-deck composite/anodized plates + 4 brass standoffs + LiPo bay + ESP32 PCB
+ * - Compact monospaced leader-line HUD callout (never oversized badges)
  */
 export const RobotMesh3D: React.FC<RobotMesh3DProps> = ({
   robot,
@@ -38,7 +44,7 @@ export const RobotMesh3D: React.FC<RobotMesh3DProps> = ({
   selected = false,
   isDark = true,
   scale = 1,
-  showLabel = true,
+  labelMode = 'compact',
   showVectors = false,
   onSelect,
 }) => {
@@ -47,37 +53,25 @@ export const RobotMesh3D: React.FC<RobotMesh3DProps> = ({
   const leftWheelRef = useRef<THREE.Group>(null);
   const rightWheelRef = useRef<THREE.Group>(null);
   const haloRef = useRef<THREE.Mesh>(null);
-  const yawAccRef = useRef<number>(0);
+  const yawAccRef = useRef(0);
 
   const statusColor = STATUS_HEX[robot.status] ?? STATUS_HEX.DISCONNECTED;
-  const chassisColor = isDark ? '#1e293b' : '#334155';
-  const deckAccent = isDark ? '#0f172a' : '#1e293b';
-  const tireColor = '#0f172a';
-  const rimColor = selected ? '#38bdf8' : '#94a3b8';
+  const accentColor = selected ? (isDark ? '#22d3ee' : '#0284c7') : statusColor;
+  const plateTop = isDark ? '#1e293b' : '#334155';
+  const plateBottom = isDark ? '#0f172a' : '#1e293b';
+  const trimAluminum = isDark ? '#94a3b8' : '#cbd5e1';
+  const tireMat = '#090d16';
+  const brassHex = '#c29b54';
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
 
-    // Smoothly interpolate arena world position
     if (rootRef.current) {
-      rootRef.current.position.x = THREE.MathUtils.lerp(
-        rootRef.current.position.x,
-        position[0],
-        0.14
-      );
-      rootRef.current.position.y = THREE.MathUtils.lerp(
-        rootRef.current.position.y,
-        position[1],
-        0.14
-      );
-      rootRef.current.position.z = THREE.MathUtils.lerp(
-        rootRef.current.position.z,
-        position[2],
-        0.14
-      );
+      rootRef.current.position.x = THREE.MathUtils.lerp(rootRef.current.position.x, position[0], 0.14);
+      rootRef.current.position.y = THREE.MathUtils.lerp(rootRef.current.position.y, position[1], 0.14);
+      rootRef.current.position.z = THREE.MathUtils.lerp(rootRef.current.position.z, position[2], 0.14);
     }
 
-    // Live IMU pitch/roll tilt + yaw rate integration
     if (bodyRef.current) {
       let targetPitch = 0;
       let targetRoll = 0;
@@ -85,61 +79,40 @@ export const RobotMesh3D: React.FC<RobotMesh3DProps> = ({
       if (robot.status === 'ONLINE' && robot.imu) {
         const { ax, ay, az } = robot.imu.accel;
         const gMag = Math.max(1, Math.hypot(ax, ay, az));
-        // Amplify subtle lab table tilt gently (clamped to ±28 deg) so IMU changes are readable
-        targetPitch = THREE.MathUtils.clamp(Math.atan2(ax, gMag) * 2.2, -0.5, 0.5);
-        targetRoll = THREE.MathUtils.clamp(Math.atan2(-ay, gMag) * 2.2, -0.5, 0.5);
-
-        // Integrate yaw rate (deg/s -> rad/s) slowly for live heading feedback
-        const gzRad = (robot.imu.gyro.gz * Math.PI) / 180;
-        yawAccRef.current += gzRad * dt * 0.35;
+        targetPitch = THREE.MathUtils.clamp(Math.atan2(ax, gMag) * 2.0, -0.45, 0.45);
+        targetRoll = THREE.MathUtils.clamp(Math.atan2(-ay, gMag) * 2.0, -0.45, 0.45);
+        yawAccRef.current += ((robot.imu.gyro.gz * Math.PI) / 180) * dt * 0.35;
       }
 
-      bodyRef.current.rotation.x = THREE.MathUtils.lerp(
-        bodyRef.current.rotation.x,
-        targetPitch,
-        0.18
-      );
-      bodyRef.current.rotation.z = THREE.MathUtils.lerp(
-        bodyRef.current.rotation.z,
-        targetRoll,
-        0.18
-      );
-      bodyRef.current.rotation.y = THREE.MathUtils.lerp(
-        bodyRef.current.rotation.y,
-        yawAccRef.current,
-        0.15
-      );
+      bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, targetPitch, 0.18);
+      bodyRef.current.rotation.z = THREE.MathUtils.lerp(bodyRef.current.rotation.z, targetRoll, 0.18);
+      bodyRef.current.rotation.y = THREE.MathUtils.lerp(bodyRef.current.rotation.y, yawAccRef.current, 0.14);
     }
 
-    // Spin left & right N20 wheels proportionally to live RPM
     if (robot.status === 'ONLINE' && robot.encoders) {
-      const lRadPerSec = ((robot.encoders.left_rpm ?? 0) * Math.PI * 2) / 60;
-      const rRadPerSec = ((robot.encoders.right_rpm ?? 0) * Math.PI * 2) / 60;
-      if (leftWheelRef.current) {
-        leftWheelRef.current.rotation.x += lRadPerSec * dt;
-      }
-      if (rightWheelRef.current) {
-        rightWheelRef.current.rotation.x += rRadPerSec * dt;
-      }
+      const lRad = ((robot.encoders.left_rpm ?? 0) * Math.PI * 2) / 60;
+      const rRad = ((robot.encoders.right_rpm ?? 0) * Math.PI * 2) / 60;
+      if (leftWheelRef.current) leftWheelRef.current.rotation.x += lRad * dt;
+      if (rightWheelRef.current) rightWheelRef.current.rotation.x += rRad * dt;
     }
 
-    // Subtle status halo pulse for STALE or selected nodes
     if (haloRef.current) {
       const t = state.clock.elapsedTime;
       const pulse =
         robot.status === 'STALE'
-          ? 1 + Math.sin(t * 6) * 0.12
+          ? 1 + Math.sin(t * 6) * 0.1
           : selected
-          ? 1 + Math.sin(t * 3) * 0.06
+          ? 1 + Math.sin(t * 2.5) * 0.04
           : 1;
       haloRef.current.scale.set(pulse, pulse, 1);
     }
   });
 
-  // Compute live 3-axis acceleration vectors for the single-robot Digital Twin Inspector
-  const axVec = THREE.MathUtils.clamp((robot.imu?.accel.ax ?? 0) * 0.25, -0.9, 0.9);
-  const ayVec = THREE.MathUtils.clamp((robot.imu?.accel.ay ?? 0) * 0.25, -0.9, 0.9);
-  const azVec = THREE.MathUtils.clamp(((robot.imu?.accel.az ?? 9.81) / 9.81) * 0.55, -0.9, 0.9);
+  const axVec = THREE.MathUtils.clamp((robot.imu?.accel.ax ?? 0) * 0.28, -0.85, 0.85);
+  const ayVec = THREE.MathUtils.clamp((robot.imu?.accel.ay ?? 0) * 0.28, -0.85, 0.85);
+  const azVec = THREE.MathUtils.clamp(((robot.imu?.accel.az ?? 9.81) / 9.81) * 0.52, -0.85, 0.85);
+
+  const shortId = robot.assigned_id.replace('ROBOT_', 'R');
 
   return (
     <group
@@ -152,145 +125,205 @@ export const RobotMesh3D: React.FC<RobotMesh3DProps> = ({
         onSelect(robot.assigned_id);
       }}
     >
-      {/* Glowing Ground Status Ring */}
-      <mesh ref={haloRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 0]}>
-        <ringGeometry args={[0.29, selected ? 0.37 : 0.34, 40]} />
+      {/* Subtle Ground Status Ring */}
+      <mesh ref={haloRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]}>
+        <ringGeometry args={[0.285, selected ? 0.33 : 0.312, 48]} />
         <meshBasicMaterial
-          color={selected ? '#38bdf8' : statusColor}
+          color={accentColor}
           transparent
-          opacity={robot.status === 'DISCONNECTED' ? 0.35 : selected ? 0.9 : 0.65}
+          opacity={robot.status === 'DISCONNECTED' ? 0.28 : selected ? 0.85 : 0.5}
           side={THREE.DoubleSide}
         />
       </mesh>
 
-      {/* Tilting & Yawing Chassis Group */}
-      <group ref={bodyRef} position={[0, 0.09, 0]}>
-        {/* Lower Circular Deck */}
+      {/* Main Chassis Assembly */}
+      <group ref={bodyRef} position={[0, 0.088, 0]}>
+        {/* Lower Composite Deck + Aluminum Edge Trim */}
         <mesh castShadow receiveShadow position={[0, 0, 0]}>
-          <cylinderGeometry args={[0.21, 0.21, 0.022, 32]} />
-          <meshStandardMaterial color={deckAccent} roughness={0.45} metalness={0.35} />
+          <cylinderGeometry args={[0.215, 0.215, 0.018, 40]} />
+          <meshStandardMaterial color={plateBottom} roughness={0.55} metalness={0.3} />
+        </mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
+          <torusGeometry args={[0.215, 0.004, 8, 48]} />
+          <meshStandardMaterial color={trimAluminum} roughness={0.28} metalness={0.85} />
         </mesh>
 
-        {/* Upper Circular Deck */}
-        <mesh castShadow receiveShadow position={[0, 0.1, 0]}>
-          <cylinderGeometry args={[0.21, 0.21, 0.022, 32]} />
-          <meshStandardMaterial color={chassisColor} roughness={0.35} metalness={0.45} />
+        {/* Upper Matte Composite Deck + Aluminum Edge Trim */}
+        <mesh castShadow receiveShadow position={[0, 0.098, 0]}>
+          <cylinderGeometry args={[0.215, 0.215, 0.018, 40]} />
+          <meshStandardMaterial color={plateTop} roughness={0.42} metalness={0.38} />
+        </mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0.098, 0]}>
+          <torusGeometry args={[0.215, 0.0045, 8, 48]} />
+          <meshStandardMaterial color={selected ? accentColor : trimAluminum} roughness={0.25} metalness={0.88} />
         </mesh>
 
-        {/* 4 Brass/Aluminum Deck Standoffs */}
-        {STANDOFF_POSITIONS.map(([sx, sz], i) => (
-          <mesh key={i} position={[sx, 0.05, sz]}>
-            <cylinderGeometry args={[0.01, 0.01, 0.1, 8]} />
-            <meshStandardMaterial color="#cbd5e1" roughness={0.3} metalness={0.8} />
+        {/* 4 Hex Brass Standoffs */}
+        {STANDOFFS.map(([sx, sz], i) => (
+          <mesh key={i} position={[sx, 0.049, sz]} castShadow>
+            <cylinderGeometry args={[0.009, 0.009, 0.098, 6]} />
+            <meshStandardMaterial color={brassHex} roughness={0.3} metalness={0.85} />
           </mesh>
         ))}
 
-        {/* ESP32 PCB & Battery Core */}
-        <mesh position={[0, 0.048, -0.02]}>
-          <boxGeometry args={[0.14, 0.045, 0.18]} />
-          <meshStandardMaterial color="#0f766e" roughness={0.5} metalness={0.2} />
+        {/* 3S 18650 Battery Pack Bay (lower deck) */}
+        <mesh position={[0, 0.036, -0.055]} castShadow>
+          <boxGeometry args={[0.145, 0.042, 0.115]} />
+          <meshStandardMaterial color="#1d4ed8" roughness={0.55} metalness={0.15} />
         </mesh>
 
-        {/* Directional Front Heading Indicator (points along +Z) */}
-        <mesh position={[0, 0.118, 0.145]}>
-          <boxGeometry args={[0.09, 0.014, 0.032]} />
+        {/* ESP32 NodeMCU Mainboard (middle deck) */}
+        <mesh position={[0, 0.042, 0.068]}>
+          <boxGeometry args={[0.125, 0.016, 0.088]} />
+          <meshStandardMaterial color="#0f172a" roughness={0.5} metalness={0.35} />
+        </mesh>
+        {/* ESP32 RF Shield Can */}
+        <mesh position={[0, 0.053, 0.072]}>
+          <boxGeometry args={[0.052, 0.008, 0.048]} />
+          <meshStandardMaterial color="#cbd5e1" roughness={0.22} metalness={0.92} />
+        </mesh>
+
+        {/* MPU6050 IMU Sensor Chip (center) */}
+        <mesh position={[0, 0.111, 0.042]}>
+          <boxGeometry args={[0.036, 0.009, 0.036]} />
+          <meshStandardMaterial color="#0284c7" roughness={0.4} metalness={0.35} />
+        </mesh>
+
+        {/* Rear Omni / Ball Caster (grounding 3-point stance) */}
+        <mesh position={[0, -0.036, -0.15]}>
+          <cylinderGeometry args={[0.022, 0.022, 0.052, 16]} />
+          <meshStandardMaterial color={trimAluminum} roughness={0.35} metalness={0.8} />
+        </mesh>
+        <mesh position={[0, -0.066, -0.15]} castShadow>
+          <sphereGeometry args={[0.021, 16, 16]} />
+          <meshStandardMaterial color="#e2e8f0" roughness={0.18} metalness={0.95} />
+        </mesh>
+
+        {/* N20 Motor Gearbox Housings + Axle Shafts */}
+        <mesh position={[-0.172, -0.015, 0]} castShadow>
+          <boxGeometry args={[0.072, 0.036, 0.036]} />
+          <meshStandardMaterial color="#94a3b8" roughness={0.32} metalness={0.82} />
+        </mesh>
+        <mesh position={[0.172, -0.015, 0]} castShadow>
+          <boxGeometry args={[0.072, 0.036, 0.036]} />
+          <meshStandardMaterial color="#94a3b8" roughness={0.32} metalness={0.82} />
+        </mesh>
+
+        {/* Front Machined Heading Bezel (+Z) */}
+        <mesh position={[0, 0.112, 0.158]}>
+          <boxGeometry args={[0.1, 0.012, 0.024]} />
+          <meshStandardMaterial color="#0f172a" roughness={0.4} metalness={0.5} />
+        </mesh>
+        <mesh position={[0, 0.114, 0.168]}>
+          <boxGeometry args={[0.072, 0.007, 0.008]} />
           <meshStandardMaterial
             color={statusColor}
             emissive={statusColor}
-            emissiveIntensity={robot.status === 'DISCONNECTED' ? 0.15 : 0.85}
+            emissiveIntensity={robot.status === 'DISCONNECTED' ? 0.1 : 0.75}
           />
         </mesh>
 
-        {/* DW3000 UWB Module + Vertical Antenna Mast */}
-        <mesh position={[0, 0.135, -0.04]}>
-          <boxGeometry args={[0.065, 0.035, 0.065]} />
-          <meshStandardMaterial color="#1d4ed8" roughness={0.4} metalness={0.3} />
+        {/* AiThinker BU-03 UWB Module + Antenna Mast */}
+        <mesh position={[0, 0.125, -0.055]} castShadow>
+          <boxGeometry args={[0.072, 0.034, 0.068]} />
+          <meshStandardMaterial color="#1e293b" roughness={0.42} metalness={0.45} />
         </mesh>
-        <mesh position={[0, 0.23, -0.04]}>
-          <cylinderGeometry args={[0.008, 0.01, 0.17, 10]} />
-          <meshStandardMaterial color="#94a3b8" roughness={0.25} metalness={0.85} />
+        <mesh position={[0, 0.144, -0.055]}>
+          <boxGeometry args={[0.05, 0.006, 0.048]} />
+          <meshStandardMaterial color={trimAluminum} roughness={0.22} metalness={0.9} />
         </mesh>
-        <mesh position={[0, 0.325, -0.04]}>
-          <sphereGeometry args={[0.02, 16, 16]} />
+        <mesh position={[0, 0.225, -0.055]} castShadow>
+          <cylinderGeometry args={[0.0065, 0.0085, 0.16, 12]} />
+          <meshStandardMaterial color="#475569" roughness={0.35} metalness={0.82} />
+        </mesh>
+        <mesh position={[0, 0.312, -0.055]}>
+          <cylinderGeometry args={[0.011, 0.011, 0.022, 12]} />
           <meshStandardMaterial
-            color={selected ? '#38bdf8' : statusColor}
-            emissive={selected ? '#38bdf8' : statusColor}
-            emissiveIntensity={robot.status === 'ONLINE' ? 1.1 : 0.25}
+            color={accentColor}
+            emissive={accentColor}
+            emissiveIntensity={robot.status === 'ONLINE' ? 0.9 : 0.2}
           />
         </mesh>
 
-        {/* Left Wheel (spins with left_rpm) */}
-        <group ref={leftWheelRef} position={[-0.225, -0.015, 0]}>
+        {/* Left Wheel Assembly (Rubber Tire + Machined Hub + Spokes) */}
+        <group ref={leftWheelRef} position={[-0.228, -0.015, 0]}>
           <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-            <cylinderGeometry args={[0.075, 0.075, 0.038, 24]} />
-            <meshStandardMaterial color={tireColor} roughness={0.85} metalness={0.1} />
+            <cylinderGeometry args={[0.073, 0.073, 0.036, 28]} />
+            <meshStandardMaterial color={tireMat} roughness={0.9} metalness={0.05} />
           </mesh>
-          {/* Spoke bar so wheel spin is clearly visible */}
-          <mesh position={[-0.02, 0, 0]}>
-            <boxGeometry args={[0.006, 0.11, 0.022]} />
-            <meshStandardMaterial color={rimColor} roughness={0.3} metalness={0.6} />
+          <mesh rotation={[0, 0, Math.PI / 2]} position={[-0.019, 0, 0]}>
+            <cylinderGeometry args={[0.048, 0.048, 0.006, 20]} />
+            <meshStandardMaterial color={trimAluminum} roughness={0.28} metalness={0.88} />
+          </mesh>
+          <mesh position={[-0.023, 0, 0]}>
+            <boxGeometry args={[0.005, 0.088, 0.014]} />
+            <meshStandardMaterial color={selected ? accentColor : '#0f172a'} roughness={0.3} metalness={0.7} />
+          </mesh>
+          <mesh position={[-0.023, 0, 0]}>
+            <boxGeometry args={[0.005, 0.014, 0.088]} />
+            <meshStandardMaterial color={selected ? accentColor : '#0f172a'} roughness={0.3} metalness={0.7} />
           </mesh>
         </group>
 
-        {/* Right Wheel (spins with right_rpm) */}
-        <group ref={rightWheelRef} position={[0.225, -0.015, 0]}>
+        {/* Right Wheel Assembly */}
+        <group ref={rightWheelRef} position={[0.228, -0.015, 0]}>
           <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-            <cylinderGeometry args={[0.075, 0.075, 0.038, 24]} />
-            <meshStandardMaterial color={tireColor} roughness={0.85} metalness={0.1} />
+            <cylinderGeometry args={[0.073, 0.073, 0.036, 28]} />
+            <meshStandardMaterial color={tireMat} roughness={0.9} metalness={0.05} />
           </mesh>
-          <mesh position={[0.02, 0, 0]}>
-            <boxGeometry args={[0.006, 0.11, 0.022]} />
-            <meshStandardMaterial color={rimColor} roughness={0.3} metalness={0.6} />
+          <mesh rotation={[0, 0, Math.PI / 2]} position={[0.019, 0, 0]}>
+            <cylinderGeometry args={[0.048, 0.048, 0.006, 20]} />
+            <meshStandardMaterial color={trimAluminum} roughness={0.28} metalness={0.88} />
+          </mesh>
+          <mesh position={[0.023, 0, 0]}>
+            <boxGeometry args={[0.005, 0.088, 0.014]} />
+            <meshStandardMaterial color={selected ? accentColor : '#0f172a'} roughness={0.3} metalness={0.7} />
+          </mesh>
+          <mesh position={[0.023, 0, 0]}>
+            <boxGeometry args={[0.005, 0.014, 0.088]} />
+            <meshStandardMaterial color={selected ? accentColor : '#0f172a'} roughness={0.3} metalness={0.7} />
           </mesh>
         </group>
 
-        {/* Optional 3-Axis XYZ Acceleration Vectors (for 3D Digital Twin Inspector) */}
+        {/* Optional 3-Axis XYZ Acceleration Vectors (Digital Twin Inspector) */}
         {showVectors && (
-          <group position={[0, 0.13, 0]}>
-            <Line
-              points={[
-                [0, 0, 0],
-                [axVec, 0, 0],
-              ]}
-              color="#f43f5e"
-              lineWidth={3}
-            />
-            <Line
-              points={[
-                [0, 0, 0],
-                [0, 0, ayVec],
-              ]}
-              color="#10b981"
-              lineWidth={3}
-            />
-            <Line
-              points={[
-                [0, 0, 0],
-                [0, azVec, 0],
-              ]}
-              color="#38bdf8"
-              lineWidth={3}
-            />
+          <group position={[0, 0.135, 0]}>
+            <Line points={[[0, 0, 0], [axVec, 0, 0]]} color="#f43f5e" lineWidth={2.6} />
+            <Line points={[[0, 0, 0], [0, 0, ayVec]]} color="#10b981" lineWidth={2.6} />
+            <Line points={[[0, 0, 0], [0, azVec, 0]]} color="#22d3ee" lineWidth={2.6} />
           </group>
         )}
       </group>
 
-      {/* Floating HUD Label */}
-      {showLabel && (
-        <Html position={[0, 0.56, 0]} center distanceFactor={8} zIndexRange={[10, 0]}>
-          <div
-            className={`pointer-events-none select-none whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-semibold shadow-sm backdrop-blur-sm tabular-nums ${
-              selected
-                ? 'bg-sky-600 text-white ring-1 ring-sky-300'
-                : isDark
-                ? 'bg-slate-900/90 text-slate-100 ring-1 ring-slate-700/80'
-                : 'bg-white/95 text-slate-900 ring-1 ring-slate-300'
-            }`}
-          >
-            <span>{robot.assigned_id}</span>
-            <span className="ml-1.5 opacity-75">{robot.packet_rate_hz.toFixed(0)} Hz</span>
-          </div>
-        </Html>
+      {/* Restrained Technical Leader-Line Micro-Label */}
+      {labelMode !== 'off' && (
+        <>
+          <Line
+            points={[
+              [0, 0.415, -0.055],
+              [0, 0.545, -0.055],
+            ]}
+            color={selected ? accentColor : isDark ? '#475569' : '#94a3b8'}
+            lineWidth={selected ? 1.4 : 0.9}
+          />
+          <Html position={[0, 0.585, -0.055]} center zIndexRange={[10, 0]}>
+            <div
+              className={`pointer-events-none select-none whitespace-nowrap rounded-sm border px-1.5 py-[1px] font-mono text-[9.5px] font-semibold tracking-wider backdrop-blur-sm tabular-nums ${
+                selected
+                  ? isDark
+                    ? 'border-cyan-400/70 bg-slate-950/90 text-cyan-200'
+                    : 'border-sky-500/70 bg-white/95 text-sky-800'
+                  : isDark
+                  ? 'border-slate-700/70 bg-slate-950/70 text-slate-300'
+                  : 'border-slate-300/80 bg-white/85 text-slate-700'
+              }`}
+            >
+              {labelMode === 'detail' || selected
+                ? `${robot.assigned_id} · ${robot.packet_rate_hz.toFixed(0)}Hz`
+                : shortId}
+            </div>
+          </Html>
+        </>
       )}
     </group>
   );

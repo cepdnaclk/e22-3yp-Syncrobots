@@ -14,21 +14,28 @@ export default {
           'sans-serif',
         ],
         mono: [
-          'Inter',
-          '-apple-system',
-          'BlinkMacSystemFont',
-          '"Segoe UI"',
-          'Roboto',
-          'sans-serif',
+          'JetBrains Mono',
+          'ui-monospace',
+          'SFMono-Regular',
+          'Menlo',
+          'Monaco',
+          'Consolas',
+          'monospace',
         ],
       },
-      colors: {
-        surface: {
-          950: '#070B12',
-          900: '#0C121E',
-          850: '#111927',
-          800: '#162032',
+      keyframes: {
+        'pulse-ring': {
+          '0%': { transform: 'scale(0.9)', opacity: '0.75' },
+          '75%': { transform: 'scale(1.65)', opacity: '0' },
+          '100%': { transform: 'scale(1.65)', opacity: '0' },
         },
+        'dash-flow': {
+          to: { strokeDashoffset: '-24' },
+        },
+      },
+      animation: {
+        'pulse-ring': 'pulse-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite',
+        'dash-flow': 'dash-flow 1.4s linear infinite',
       },
     },
   },
