@@ -127,17 +127,30 @@ export const RobotMesh3D: React.FC<RobotMesh3DProps> = ({
     >
       {/* Subtle Ground Status Ring */}
       <mesh ref={haloRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]}>
-        <ringGeometry args={[0.285, selected ? 0.33 : 0.312, 48]} />
+        <ringGeometry args={[0.285, selected ? 0.335 : 0.312, 48]} />
         <meshBasicMaterial
           color={accentColor}
           transparent
-          opacity={robot.status === 'DISCONNECTED' ? 0.28 : selected ? 0.85 : 0.5}
+          opacity={robot.status === 'DISCONNECTED' ? 0.25 : selected ? 0.9 : 0.48}
           side={THREE.DoubleSide}
         />
       </mesh>
 
       {/* Main Chassis Assembly */}
       <group ref={bodyRef} position={[0, 0.088, 0]}>
+        {/* Projected Forward Heading Cone on Floor (+Z) */}
+        {robot.status === 'ONLINE' && (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.08, 0.46]}>
+            <circleGeometry args={[0.38, 20, Math.PI * 0.32, Math.PI * 0.36]} />
+            <meshBasicMaterial
+              color={selected ? (isDark ? '#38bdf8' : '#0284c7') : '#34d399'}
+              transparent
+              opacity={selected ? 0.2 : 0.11}
+              side={THREE.DoubleSide}
+              depthWrite={false}
+            />
+          </mesh>
+        )}
         {/* Lower Composite Deck + Aluminum Edge Trim */}
         <mesh castShadow receiveShadow position={[0, 0, 0]}>
           <cylinderGeometry args={[0.215, 0.215, 0.018, 40]} />

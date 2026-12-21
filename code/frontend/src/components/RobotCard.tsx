@@ -56,7 +56,7 @@ export const RobotCard: React.FC<RobotCardProps> = ({ robot, derived, onInspect3
 
   return (
     <article
-      className={`relative flex flex-col gap-3 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-shell)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)] ${
+      className={`kg-card relative flex flex-col gap-3 overflow-hidden rounded-2xl p-4 transition-colors duration-150 hover:border-[var(--border-strong)] ${
         robot.status === 'DISCONNECTED' ? 'opacity-75' : ''
       }`}
     >
@@ -192,7 +192,7 @@ export const RobotCard: React.FC<RobotCardProps> = ({ robot, derived, onInspect3
         <div className="relative mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]">
           <div className="absolute left-1/2 top-0 h-full w-px bg-[var(--text-muted)]" />
           <div
-            className="absolute top-0 h-full rounded-full bg-[var(--status-online)] transition-all duration-150"
+            className="absolute top-0 h-full rounded-full bg-[var(--status-online)] transition-all duration-500 ease-out"
             style={{
               left: diffPct >= 0 ? '50%' : `${50 + diffPct}%`,
               width: `${Math.max(2, Math.abs(diffPct))}%`,
@@ -229,7 +229,7 @@ export const RobotCard: React.FC<RobotCardProps> = ({ robot, derived, onInspect3
                   </div>
                   <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]">
                     <div
-                      className="h-full rounded-full bg-[var(--accent-primary)] transition-[width] duration-150"
+                      className="h-full rounded-full bg-[var(--accent-primary)] transition-[width] duration-500 ease-out"
                       style={{ width: `${pct}%` }}
                     />
                   </div>

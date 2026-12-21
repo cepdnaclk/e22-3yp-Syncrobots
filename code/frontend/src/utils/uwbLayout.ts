@@ -26,6 +26,10 @@ export interface SwarmLayoutResult {
   boundingRadiusM: number;
 }
 
+// Warm-start cache keeps previous node positions between frames so the spring solver
+// converges smoothly without jumping or vibrating when UWB ranges fluctuate.
+const prevPosCache: Record<string, { x: number; z: number }> = {};
+
 /**
  * Computes a deterministic, spring-relaxed 2D metric layout (in meters, centered at origin)
  * from live DW3000 UWB peer ranges. Shared by both the 2D SVG mesh and the 3D Swarm Arena
@@ -38,11 +42,16 @@ export function computeSwarmLayout(robots: RobotSnapshot[]): SwarmLayoutResult {
   // Initial symmetric circle in meters (radius scales gently with fleet size)
   const initRadius = n <= 1 ? 0 : Math.max(1.2, Math.min(2.8, 0.9 + n * 0.25));
   robots.forEach((r, i) => {
-    const angle = (2 * Math.PI * i) / Math.max(1, n) - Math.PI / 2;
-    pos[r.assigned_id] = {
-      x: initRadius * Math.cos(angle),
-      z: initRadius * Math.sin(angle),
-    };
+    const cached = prevPosCache[r.assigned_id];
+    if (cached) {
+      pos[r.assigned_id] = { x: cached.x, z: cached.z };
+    } else {
+      const angle = (2 * Math.PI * i) / Math.max(1, n) - Math.PI / 2;
+      pos[r.assigned_id] = {
+        x: initRadius * Math.cos(angle),
+        z: initRadius * Math.sin(angle),
+      };
+    }
   });
 
   // Collect undirected edges with averaged bidirectional UWB distances
@@ -128,19 +137,31 @@ export function computeSwarmLayout(robots: RobotSnapshot[]): SwarmLayoutResult {
   let maxR = 1.2;
   const nodes: MetricNode[] = robots.map((r) => {
     const p = pos[r.assigned_id];
-    maxR = Math.max(maxR, Math.hypot(p.x, p.z) + 0.6);
-    return { robot: r, x: p.x, z: p.z };
+    const prev = prevPosCache[r.assigned_id];
+    // Gentle EMA + 1.5 cm deadband prevents micro-jitter in 3D/2D labels and robots
+    const sx = prev ? prev.x + (p.x - prev.x) * 0.25 : p.x;
+    const sz = prev ? prev.z + (p.z - prev.z) * 0.25 : p.z;
+    const fx = prev && Math.abs(sx - prev.x) < 0.015 ? prev.x : sx;
+    const fz = prev && Math.abs(sz - prev.z) < 0.015 ? prev.z : sz;
+    prevPosCache[r.assigned_id] = { x: fx, z: fz };
+    maxR = Math.max(maxR, Math.hypot(fx, fz) + 0.6);
+    return { robot: r, x: fx, z: fz };
   });
 
-  const edges: MetricEdge[] = rawEdges.map((e) => ({
-    a: e.a,
-    b: e.b,
-    distanceM: e.d,
-    ax: pos[e.a].x,
-    az: pos[e.a].z,
-    bx: pos[e.b].x,
-    bz: pos[e.b].z,
-  }));
+  const nodePosMap = new Map(nodes.map((nd) => [nd.robot.assigned_id, nd]));
+  const edges: MetricEdge[] = rawEdges.map((e) => {
+    const na = nodePosMap.get(e.a);
+    const nb = nodePosMap.get(e.b);
+    return {
+      a: e.a,
+      b: e.b,
+      distanceM: e.d,
+      ax: na ? na.x : pos[e.a].x,
+      az: na ? na.z : pos[e.a].z,
+      bx: nb ? nb.x : pos[e.b].x,
+      bz: nb ? nb.z : pos[e.b].z,
+    };
+  });
 
   return { nodes, edges, matrix, boundingRadiusM: maxR };
 }

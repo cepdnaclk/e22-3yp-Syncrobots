@@ -202,7 +202,12 @@ export const TopologyView: React.FC<TopologyViewProps> = ({
                 selectedId={activeRobot?.assigned_id ?? null}
                 onSelect={setSelectedId}
                 labelMode={labelMode}
+                preset="isometric"
+                presetTick={0}
+                showArcs
+                showRadar
                 theme={theme}
+                fullViewport={false}
                 onWebGLFallback={() => setViewMode('2d')}
               />
             </Suspense>

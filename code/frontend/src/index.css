@@ -3,39 +3,68 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: #eef1f5;
-  --bg-shell: #ffffff;
-  --bg-surface: #f8fafc;
-  --bg-elevated: #ffffff;
-  --border-subtle: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.18);
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --accent-primary: #0284c7;
-  --accent-soft: rgba(2, 132, 199, 0.09);
-  --status-online: #059669;
-  --status-stale: #d97706;
-  --status-offline: #e11d48;
-  --signal-gyro: #7c3aed;
+  --kg-canvas: #e5eef8;
+  --kg-glass-outer: rgba(255, 255, 255, 0.36);
+  --kg-glass-inner: rgba(255, 255, 255, 0.58);
+  --kg-glass-solid: rgba(255, 255, 255, 0.68);
+  --kg-glass-card: rgba(255, 255, 255, 0.52);
+  --kg-border: rgba(15, 23, 42, 0.11);
+  --kg-border-rim: rgba(255, 255, 255, 0.88);
+  --kg-spec: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(15, 23, 42, 0.04);
+  --kg-text: #0f172a;
+  --kg-sub: #334155;
+  --kg-muted: #64748b;
+  --kg-sky: #0284c7;
+  --kg-sky-soft: rgba(2, 132, 199, 0.12);
+  --kg-sky-rim: rgba(2, 132, 199, 0.38);
+  --kg-indigo: #4f46e5;
+  --kg-ok: #059669;
+  --kg-warn: #d97706;
+  --kg-err: #e11d48;
+  --kg-shadow: 0 20px 48px rgba(15, 23, 42, 0.11), 0 4px 12px rgba(2, 132, 199, 0.06);
+
+  /* Compatibility aliases for existing panels */
+  --bg-canvas: var(--kg-canvas);
+  --bg-shell: var(--kg-glass-card);
+  --bg-surface: rgba(255, 255, 255, 0.5);
+  --bg-elevated: rgba(255, 255, 255, 0.78);
+  --border-subtle: var(--kg-border);
+  --border-strong: rgba(15, 23, 42, 0.22);
+  --text-primary: var(--kg-text);
+  --text-secondary: var(--kg-sub);
+  --text-muted: var(--kg-muted);
+  --accent-primary: var(--kg-sky);
+  --accent-soft: var(--kg-sky-soft);
+  --status-online: var(--kg-ok);
+  --status-stale: var(--kg-warn);
+  --status-offline: var(--kg-err);
+  --signal-gyro: var(--kg-indigo);
 }
 
 html.dark {
-  --bg-canvas: #06080d;
-  --bg-shell: #0a0e16;
-  --bg-surface: #0e141f;
-  --bg-elevated: #131b29;
-  --border-subtle: rgba(148, 163, 184, 0.12);
-  --border-strong: rgba(148, 163, 184, 0.24);
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent-primary: #22d3ee;
-  --accent-soft: rgba(34, 211, 238, 0.1);
-  --status-online: #10b981;
-  --status-stale: #f59e0b;
-  --status-offline: #f43f5e;
-  --signal-gyro: #a78bfa;
+  --kg-canvas: #040711;
+  --kg-glass-outer: rgba(148, 163, 184, 0.06);
+  --kg-glass-inner: rgba(10, 18, 36, 0.52);
+  --kg-glass-solid: rgba(13, 22, 42, 0.62);
+  --kg-glass-card: rgba(14, 24, 46, 0.48);
+  --kg-border: rgba(148, 163, 184, 0.18);
+  --kg-border-rim: rgba(255, 255, 255, 0.14);
+  --kg-spec: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(56, 189, 248, 0.06);
+  --kg-text: #f8fafc;
+  --kg-sub: #cbd5e1;
+  --kg-muted: #7c8da6;
+  --kg-sky: #38bdf8;
+  --kg-sky-soft: rgba(56, 189, 248, 0.16);
+  --kg-sky-rim: rgba(56, 189, 248, 0.44);
+  --kg-indigo: #818cf8;
+  --kg-ok: #34d399;
+  --kg-warn: #fbbf24;
+  --kg-err: #fb7185;
+  --kg-shadow: 0 24px 64px rgba(0, 0, 0, 0.56), 0 0 0 0.5px rgba(56, 189, 248, 0.08);
+
+  --bg-surface: rgba(15, 25, 48, 0.46);
+  --bg-elevated: rgba(20, 32, 60, 0.68);
+  --border-strong: rgba(148, 163, 184, 0.3);
 }
 
 @layer base {
@@ -46,7 +75,7 @@ html.dark {
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+    scrollbar-color: rgba(100, 116, 139, 0.38) transparent;
   }
 }
 
@@ -54,25 +83,77 @@ html.dark {
   font-variant-numeric: tabular-nums;
 }
 
-/* Precision Light Laboratory Coordinate Grid */
-.cps-grid-bg {
-  background-color: var(--bg-canvas);
-  background-image:
-    radial-gradient(circle at 10% 0%, rgba(2, 132, 199, 0.05), transparent 40%),
-    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
-  background-size: 100% 100%, 36px 36px, 36px 36px;
+/* Atmospheric ambient refraction glows layered softly behind frosted glass */
+.kg-ambient-vignette {
+  pointer-events: none;
+  background:
+    radial-gradient(640px 420px at 14% 12%, rgba(56, 189, 248, 0.15), transparent 68%),
+    radial-gradient(560px 380px at 88% 18%, rgba(129, 140, 248, 0.14), transparent 70%),
+    radial-gradient(620px 380px at 52% 94%, rgba(14, 165, 233, 0.11), transparent 72%);
 }
 
-/* Obsidian Dark Aerospace Coordinate Grid */
-html.dark .cps-grid-bg {
-  background-color: var(--bg-canvas);
-  background-image:
-    radial-gradient(circle at 12% 0%, rgba(34, 211, 238, 0.055), transparent 38%),
-    radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.045), transparent 34%),
-    linear-gradient(to right, rgba(148, 163, 184, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+html.dark .kg-ambient-vignette {
+  background:
+    radial-gradient(720px 460px at 12% 10%, rgba(56, 189, 248, 0.14), transparent 68%),
+    radial-gradient(640px 420px at 88% 14%, rgba(129, 140, 248, 0.15), transparent 70%),
+    radial-gradient(700px 400px at 50% 96%, rgba(14, 165, 233, 0.1), transparent 72%);
+}
+
+/* Concentric Double-Bezel Kinetic Glass */
+.kg-shell {
+  padding: 4px;
+  border-radius: 20px;
+  background: linear-gradient(
+    145deg,
+    var(--kg-glass-outer),
+    rgba(56, 189, 248, 0.04) 55%,
+    var(--kg-glass-outer)
+  );
+  border: 1px solid var(--kg-border);
+  box-shadow: var(--kg-shadow);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+}
+
+.kg-core {
+  border-radius: 16px;
+  background: linear-gradient(
+    165deg,
+    var(--kg-glass-inner),
+    rgba(129, 140, 248, 0.03) 100%
+  );
+  border: 1px solid var(--kg-border-rim);
+  box-shadow: var(--kg-spec);
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+}
+
+.kg-well {
+  background: var(--kg-glass-solid);
+  border: 1px solid var(--kg-border);
+  box-shadow: var(--kg-spec);
+  backdrop-filter: blur(16px) saturate(145%);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+}
+
+.kg-card {
+  background: var(--kg-glass-card);
+  border: 1px solid var(--kg-border);
+  box-shadow: var(--kg-spec);
+  backdrop-filter: blur(16px) saturate(145%);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+}
+
+.kg-btn {
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.kg-btn:active {
+  transform: scale(0.96);
 }
 
 @media (prefers-reduced-motion: reduce) {
