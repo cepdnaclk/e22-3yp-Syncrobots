@@ -2,13 +2,19 @@ CREATE DATABASE IF NOT EXISTS swarm_cps;
 
 CREATE TABLE IF NOT EXISTS swarm_cps.sessions
 (
-    session_id String,
-    name       String,
-    started_at DateTime64(3, 'UTC'),
-    ended_at   Nullable(DateTime64(3, 'UTC')),
-    status     LowCardinality(String),
-    notes      String DEFAULT '',
-    updated_at DateTime64(3, 'UTC') DEFAULT now64(3)
+    session_id       String,
+    name             String,
+    started_at       DateTime64(3, 'UTC'),
+    ended_at         Nullable(DateTime64(3, 'UTC')),
+    status           LowCardinality(String),
+    notes            String DEFAULT '',
+    swarm_size       UInt16 DEFAULT 0,
+    environment      String DEFAULT '',
+    wifi_channel     String DEFAULT '',
+    firmware_version String DEFAULT '',
+    software_version String DEFAULT '',
+    tags             Array(String) DEFAULT [],
+    updated_at       DateTime64(3, 'UTC') DEFAULT now64(3)
 )
 ENGINE = ReplacingMergeTree(updated_at)
 ORDER BY (session_id);
@@ -77,3 +83,18 @@ SELECT
     avgState(if(notEmpty(uwb_distances), toNullable(toFloat32(arrayAvg(uwb_distances))), CAST(NULL, 'Nullable(Float32)'))) AS avg_uwb_distance_m
 FROM swarm_cps.telemetry_raw
 GROUP BY session_id, assigned_id, bucket_sec;
+
+CREATE TABLE IF NOT EXISTS swarm_cps.system_events
+(
+    event_id   String,
+    ts         DateTime64(3, 'UTC'),
+    component  LowCardinality(String),
+    robot_id   LowCardinality(String),
+    severity   LowCardinality(String),
+    category   LowCardinality(String),
+    event_type LowCardinality(String),
+    message    String,
+    details    String DEFAULT '{}'
+)
+ENGINE = MergeTree
+ORDER BY (ts, component, severity);

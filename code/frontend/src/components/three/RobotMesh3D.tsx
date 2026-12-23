@@ -56,12 +56,13 @@ export const RobotMesh3D: React.FC<RobotMesh3DProps> = ({
   const yawAccRef = useRef(0);
 
   const statusColor = STATUS_HEX[robot.status] ?? STATUS_HEX.DISCONNECTED;
-  const accentColor = selected ? (isDark ? '#22d3ee' : '#0284c7') : statusColor;
-  const plateTop = isDark ? '#1e293b' : '#334155';
-  const plateBottom = isDark ? '#0f172a' : '#1e293b';
-  const trimAluminum = isDark ? '#94a3b8' : '#cbd5e1';
-  const tireMat = '#090d16';
-  const brassHex = '#c29b54';
+  const accentColor = selected ? (isDark ? '#38bdf8' : '#0284c7') : statusColor;
+  // High-contrast aerospace titanium/silver decks in Obsidian Dark mode so robots pop against #04070e
+  const plateTop = isDark ? '#94a3b8' : '#334155';
+  const plateBottom = isDark ? '#475569' : '#1e293b';
+  const trimAluminum = isDark ? '#f1f5f9' : '#cbd5e1';
+  const tireMat = isDark ? '#1e293b' : '#090d16';
+  const brassHex = '#eab308';
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -127,11 +128,11 @@ export const RobotMesh3D: React.FC<RobotMesh3DProps> = ({
     >
       {/* Subtle Ground Status Ring */}
       <mesh ref={haloRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]}>
-        <ringGeometry args={[0.285, selected ? 0.335 : 0.312, 48]} />
+        <ringGeometry args={[0.285, selected ? 0.345 : 0.32, 48]} />
         <meshBasicMaterial
           color={accentColor}
           transparent
-          opacity={robot.status === 'DISCONNECTED' ? 0.25 : selected ? 0.9 : 0.48}
+          opacity={robot.status === 'DISCONNECTED' ? 0.32 : selected ? 0.96 : 0.68}
           side={THREE.DoubleSide}
         />
       </mesh>

@@ -1,16 +1,22 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Radio, Search } from 'lucide-react';
-import { AnalyticsPanel } from './components/AnalyticsPanel';
-import { CommsObservabilityPanel } from './components/CommsObservabilityPanel';
+import { CommsAnalyticsPanel } from './components/CommsAnalyticsPanel';
 import { EventLogDrawer } from './components/EventLogDrawer';
 import { FleetKpiStrip } from './components/FleetKpiStrip';
+import { ReplayScrubberDock } from './components/ReplayScrubberDock';
 import { RobotCard } from './components/RobotCard';
 import { SpatialControlDock } from './components/SpatialControlDock';
 import { SpatialInspectorIsland } from './components/SpatialInspectorIsland';
+import { Stage3ExperimentStudio } from './components/Stage3ExperimentStudio';
 import { SwarmMesh2D } from './components/SwarmMesh2D';
 import { SwarmRosterIsland } from './components/SwarmRosterIsland';
-import { TopCommandIsland, type WorkspaceMode } from './components/TopCommandIsland';
+import {
+  type StartSessionMetadata,
+  TopCommandIsland,
+  type WorkspaceMode,
+} from './components/TopCommandIsland';
+import { TopologyExplorerPanel } from './components/TopologyExplorerPanel';
 import type { LabelMode } from './components/three/RobotMesh3D';
 import type { CameraPreset } from './components/three/SwarmArena3D';
 import { WebGLErrorBoundary } from './components/three/WebGLErrorBoundary';
@@ -94,26 +100,16 @@ export const App: React.FC = () => {
 
   const isReplay = system.observability.mode === 'REPLAY';
 
-  const handleStartRecording = async (name: string) => {
+  const handleStartRecording = async (meta: StartSessionMetadata) => {
     await fetch(`${API_BASE}/api/sessions/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name || undefined }),
+      body: JSON.stringify(meta),
     });
   };
 
   const handleStopRecording = async () => {
     await fetch(`${API_BASE}/api/sessions/stop`, { method: 'POST' });
-  };
-
-  const handleStartReplay = async (sessionId: string, speed: number) => {
-    const res = await fetch(
-      `${API_BASE}/api/sessions/${encodeURIComponent(sessionId)}/replay/start?speed=${speed}`,
-      { method: 'POST' }
-    );
-    if (res.ok) {
-      setMode('spatial');
-    }
   };
 
   const handleStopReplay = async () => {
@@ -196,8 +192,6 @@ export const App: React.FC = () => {
           system={system}
           mode={mode}
           onChangeMode={setMode}
-          displayHz={displayHz}
-          onCycleDisplayHz={handleCycleDisplayHz}
           eventLogOpen={eventLogOpen}
           eventCount={events.length}
           alertCount={alertCount}
@@ -268,7 +262,19 @@ export const App: React.FC = () => {
           )}
         </AnimatePresence>
 
-        {/* Layer 2b: Floating Bottom Spatial Control Dock */}
+        {/* Layer 2b: Floating Non-Blocking Replay Scrubber Dock (visible over 3D Arena & Live views) */}
+        <AnimatePresence>
+          {isReplay && mode !== 'analytics' && (
+            <ReplayScrubberDock
+              system={system}
+              onSelectRobot={handleSelectRobot}
+              onStopReplay={handleStopReplay}
+              aboveSpatialDock={mode === 'spatial'}
+            />
+          )}
+        </AnimatePresence>
+
+        {/* Layer 2c: Floating Bottom Spatial Control Dock */}
         {mode === 'spatial' && (
           <SpatialControlDock
             preset={preset}
@@ -283,13 +289,17 @@ export const App: React.FC = () => {
             onToggleArenaMode={() =>
               setArenaMode((m) => (m === '3d' ? '2d' : '3d'))
             }
-            isReplay={isReplay}
+            displayHz={displayHz}
+            onCycleDisplayHz={handleCycleDisplayHz}
+            p99Ms={system.observability.p99_ms}
+            pktPerSec={system.observability.throughput_pkt_s}
+            isReplay={false}
             replayPct={system.observability.replay_progress_pct}
             onStopReplay={handleStopReplay}
           />
         )}
 
-        {/* Layer 3: Frosted Glass Overlay Workspaces (Fleet Matrix / Analytics & Replay) */}
+        {/* Layer 3: Frosted Glass Overlay Workspaces (Fleet Matrix / Topology / Comms / Replay & Compare) */}
         <AnimatePresence mode="wait">
           {mode !== 'spatial' && (
             <motion.div
@@ -298,23 +308,23 @@ export const App: React.FC = () => {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.99 }}
               transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-              className="fixed inset-x-3 bottom-3 top-[104px] z-20 flex justify-center sm:inset-x-4 sm:bottom-4 sm:top-[82px]"
+              className={`fixed inset-x-3 top-[104px] z-20 flex justify-center sm:inset-x-4 sm:top-[82px] ${
+                isReplay && mode !== 'analytics' ? 'bottom-[104px] sm:bottom-[108px]' : 'bottom-3 sm:bottom-4'
+              }`}
             >
               <div className="kg-shell flex h-full w-full max-w-[1460px] flex-col">
                 <div className="kg-core flex h-full flex-col overflow-hidden">
                   <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-                    {mode === 'comms' ? (
-                      <CommsObservabilityPanel
-                        wsConnected={wsConnected}
+                    {mode === 'topology' ? (
+                      <TopologyExplorerPanel />
+                    ) : mode === 'comms' ? (
+                      <CommsAnalyticsPanel />
+                    ) : mode === 'analytics' ? (
+                      <Stage3ExperimentStudio
                         system={system}
                         robots={robots}
-                      />
-                    ) : mode === 'analytics' ? (
-                      <AnalyticsPanel
-                        isReplaying={isReplay}
-                        replaySessionId={system.observability.replay_session_id}
-                        onStartReplay={handleStartReplay}
                         onStopReplay={handleStopReplay}
+                        onOpenArena={() => setMode('spatial')}
                       />
                     ) : (
                       <div className="space-y-4">

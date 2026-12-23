@@ -55,7 +55,12 @@ export interface ObservabilityStats {
   ipc: string;
   mode: 'LIVE' | 'REPLAY';
   replay_session_id: string;
+  replay_session_name?: string;
   replay_progress_pct: number;
+  replay_paused?: boolean;
+  replay_speed?: number;
+  replay_offset_ms?: number;
+  replay_duration_ms?: number;
   p50_ms: number;
   p95_ms: number;
   p99_ms: number;

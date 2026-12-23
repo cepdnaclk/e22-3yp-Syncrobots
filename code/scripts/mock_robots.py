@@ -31,6 +31,8 @@ class VirtualRobot:
     assigned_id: str | None = None
     enabled: bool = True
     frozen: bool = False  # Keep WS open but stop sending packets -> triggers STALE
+    jitter_ms: float = 0.0  # Optional fault-injection extra sleep jitter
+    drop_prob: float = 0.0  # Optional fault-injection sequence skip probability
     seq: int = 0
     left_ticks: int = 0
     right_ticks: int = 0
@@ -159,6 +161,10 @@ class SwarmSimulator:
 
                         t = time.monotonic()
                         robot.seq += 1
+                        if robot.drop_prob > 0.0 and random.random() < robot.drop_prob:
+                            # Skip sending this sequence number to simulate a detected seq gap
+                            await asyncio.sleep(interval)
+                            continue
 
                         # Realistic MPU6050 readings (m/s^2 and deg/s)
                         ax = round(0.18 * math.sin(1.4 * t + robot.phase) + random.gauss(0, 0.03), 3)
@@ -192,7 +198,8 @@ class SwarmSimulator:
                             "uwb_ranges": self._peer_ranges(robot, t),
                         }
                         await ws.send(json.dumps(packet))
-                        await asyncio.sleep(interval)
+                        extra_s = random.uniform(0.0, robot.jitter_ms / 1000.0) if robot.jitter_ms > 0 else 0.0
+                        await asyncio.sleep(interval + extra_s)
 
             except asyncio.CancelledError:
                 break
@@ -327,6 +334,14 @@ async def async_main(args: argparse.Namespace) -> None:
         ws_url = f"ws://{ip}:{ws_port}"
 
     sim = SwarmSimulator(ws_url=ws_url, initial_count=args.count, rate_hz=args.rate)
+    if args.degrade_robot and args.degrade_robot in sim.robots:
+        target = sim.robots[args.degrade_robot]
+        target.jitter_ms = args.jitter_ms
+        target.drop_prob = args.drop_prob
+        print(
+            f"[SIM] Fault injection enabled on Robot #{args.degrade_robot}: "
+            f"jitter={args.jitter_ms}ms, drop_prob={args.drop_prob}"
+        )
     loop = asyncio.get_running_loop()
 
     def _on_signal(_signum: int, _frame: Any) -> None:
@@ -349,6 +364,9 @@ def main() -> None:
     parser.add_argument("--discover-timeout", type=float, default=15.0, help="Seconds to wait for UDP beacon")
     parser.add_argument("--non-interactive", action="store_true", help="Disable interactive stdin commands")
     parser.add_argument("--duration", type=float, default=None, help="Optional auto-exit duration in seconds")
+    parser.add_argument("--degrade-robot", type=int, default=None, help="Robot index (1-based) to inject jitter/seq-gaps")
+    parser.add_argument("--jitter-ms", type=float, default=0.0, help="Max extra random sleep jitter (ms) for --degrade-robot")
+    parser.add_argument("--drop-prob", type=float, default=0.0, help="Sequence skip probability (0.0-0.8) for --degrade-robot")
     args = parser.parse_args()
 
     try:

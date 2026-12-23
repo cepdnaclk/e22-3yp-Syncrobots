@@ -295,21 +295,26 @@ export const SwarmArena3D: React.FC<SwarmArena3DProps> = ({
         <color attach="background" args={[bgHex]} />
         <fog attach="fog" args={[bgHex, 11, 28]} />
 
-        <ambientLight intensity={isDark ? 0.55 : 0.92} />
+        <ambientLight intensity={isDark ? 0.85 : 0.95} />
         <directionalLight
           position={[5, 11, 6]}
-          intensity={isDark ? 1.15 : 1.35}
+          intensity={isDark ? 1.55 : 1.35}
           castShadow
           shadow-mapSize-width={1024}
           shadow-mapSize-height={1024}
         />
+        <directionalLight
+          position={[-6, 6, -5]}
+          intensity={isDark ? 0.75 : 0.3}
+          color={isDark ? '#bae6fd' : '#ffffff'}
+        />
         <pointLight
           position={[-4, 4, -3]}
-          intensity={isDark ? 0.55 : 0.25}
-          color={isDark ? '#818cf8' : '#dbeafe'}
+          intensity={isDark ? 0.85 : 0.25}
+          color={isDark ? '#93c5fd' : '#dbeafe'}
         />
         <hemisphereLight
-          args={[isDark ? '#38bdf8' : '#e0f2fe', isDark ? '#0f172a' : '#cbd5e1', 0.48]}
+          args={[isDark ? '#7dd3fc' : '#e0f2fe', isDark ? '#1e293b' : '#cbd5e1', isDark ? 0.7 : 0.48]}
         />
 
         {/* Calibrated 1 m Grid */}

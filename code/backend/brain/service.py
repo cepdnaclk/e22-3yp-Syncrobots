@@ -26,6 +26,7 @@ from backend.common.nats_bus import (
     SUBJECT_TELEMETRY_WILDCARD,
     connect_nats,
 )
+from backend.common.proc_stats import get_process_stats
 from backend.common.proto_gen import swarm_pb2
 from backend.common.schemas import AdminRequest, AdminResponse
 
@@ -191,6 +192,7 @@ class SwarmBrainService:
                         "uptime_s": round(
                             time.monotonic() - self.started_at_monotonic, 1
                         ),
+                        "process": get_process_stats(),
                     },
                 )
             elif req.command == "set_mode":

@@ -1,35 +1,45 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  Activity,
   BarChart3,
   Circle,
-  Gauge,
+  GitBranch,
   Grid2X2,
   Moon,
-  Network,
   Orbit,
   Square,
   Sun,
   Terminal,
 } from 'lucide-react';
-import type { DisplayHz } from '../hooks/useTelemetryStream';
 import type { ThemeMode } from '../hooks/useTheme';
 import type { SystemStatus } from '../types';
 
-export type WorkspaceMode = 'spatial' | 'fleet' | 'analytics' | 'comms';
+export type WorkspaceMode =
+  | 'spatial'
+  | 'fleet'
+  | 'topology'
+  | 'comms'
+  | 'analytics';
+
+export interface StartSessionMetadata {
+  name?: string;
+  environment?: string;
+  wifi_channel?: string;
+  tags?: string[];
+  notes?: string;
+}
 
 interface TopCommandIslandProps {
   wsConnected: boolean;
   system: SystemStatus;
   mode: WorkspaceMode;
   onChangeMode: (mode: WorkspaceMode) => void;
-  displayHz: DisplayHz;
-  onCycleDisplayHz: () => void;
   eventLogOpen: boolean;
   eventCount: number;
   alertCount: number;
   onToggleEventLog: () => void;
-  onStartRecording: (name: string) => Promise<void>;
+  onStartRecording: (meta: StartSessionMetadata) => Promise<void>;
   onStopRecording: () => Promise<void>;
   theme: ThemeMode;
   onToggleTheme: () => void;
@@ -46,8 +56,6 @@ export const TopCommandIsland: React.FC<TopCommandIslandProps> = ({
   system,
   mode,
   onChangeMode,
-  displayHz,
-  onCycleDisplayHz,
   eventLogOpen,
   eventCount,
   alertCount,
@@ -59,6 +67,9 @@ export const TopCommandIsland: React.FC<TopCommandIslandProps> = ({
 }) => {
   const [recOpen, setRecOpen] = useState(false);
   const [sessionName, setSessionName] = useState('');
+  const [environment, setEnvironment] = useState('');
+  const [wifiChannel, setWifiChannel] = useState('');
+  const [tagsRaw, setTagsRaw] = useState('');
   const [busy, setBusy] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -100,30 +111,48 @@ export const TopCommandIsland: React.FC<TopCommandIslandProps> = ({
     setRecOpen((v) => !v);
   };
 
-  const handleStartWithTag = async (e: React.FormEvent) => {
+  const handleStartWithMeta = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
-      await onStartRecording(sessionName.trim());
+      const tags = tagsRaw
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      await onStartRecording({
+        name: sessionName.trim() || undefined,
+        environment: environment.trim() || undefined,
+        wifi_channel: wifiChannel.trim() || undefined,
+        tags,
+      });
       setSessionName('');
+      setEnvironment('');
+      setWifiChannel('');
+      setTagsRaw('');
       setRecOpen(false);
     } finally {
       setBusy(false);
     }
   };
 
-  const tabs: { id: WorkspaceMode; label: string; short: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'spatial', label: 'Spatial Arena', short: 'Arena', icon: Orbit },
-    { id: 'fleet', label: 'Fleet Matrix', short: 'Fleet', icon: Grid2X2 },
-    { id: 'analytics', label: 'Analytics', short: 'Data', icon: BarChart3 },
-    { id: 'comms', label: 'Comms & Ops', short: 'Comms', icon: Network },
+  const tabs: {
+    id: WorkspaceMode;
+    label: string;
+    short: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: 'spatial', label: 'Arena', short: '3D', icon: Orbit },
+    { id: 'fleet', label: 'Live Fleet', short: 'Fleet', icon: Grid2X2 },
+    { id: 'topology', label: 'Topology', short: 'Topo', icon: GitBranch },
+    { id: 'comms', label: 'Comms', short: 'Comms', icon: Activity },
+    { id: 'analytics', label: 'Replay & Compare', short: 'Replay', icon: BarChart3 },
   ];
 
   return (
     <header className="pointer-events-none fixed left-3 right-3 top-3 z-30 flex items-start justify-center sm:left-4 sm:right-4 sm:top-4">
-      <div className="kg-shell pointer-events-auto w-full max-w-[1260px]">
+      <div className="kg-shell pointer-events-auto w-full max-w-[1060px]">
         <div className="kg-core flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 sm:flex-nowrap sm:gap-3 sm:px-3.5">
-          {/* Left: Brand + Status + Compact Pipeline Metrics */}
+          {/* Left: Clean Brand + Mode Pill */}
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--kg-sky-rim)] bg-[var(--kg-sky-soft)] text-[var(--kg-sky)]">
@@ -167,21 +196,9 @@ export const TopCommandIsland: React.FC<TopCommandIslandProps> = ({
                 ? 'LIVE'
                 : 'OFFLINE'}
             </span>
-
-            <div className="hidden items-center gap-2.5 border-l border-[var(--kg-border)] pl-2.5 font-mono text-[10.5px] tabular-nums xl:flex">
-              <span className="text-[var(--kg-muted)]">
-                p50 <strong className="font-semibold text-[var(--kg-text)]">{obs.p50_ms.toFixed(1)}</strong>
-              </span>
-              <span className="text-[var(--kg-muted)]">
-                p99 <strong className="font-semibold text-[var(--kg-sky)]">{obs.p99_ms.toFixed(1)}ms</strong>
-              </span>
-              <span className="text-[var(--kg-muted)]">
-                <strong className="font-semibold text-[var(--kg-ok)]">{obs.throughput_pkt_s.toFixed(0)}</strong> pkt/s
-              </span>
-            </div>
           </div>
 
-          {/* Center: Segmented Workspace Switcher */}
+          {/* Center: 5 Clean Workspace Tabs */}
           <nav
             aria-label="Primary workspace navigation"
             className="order-3 flex w-full items-center gap-0.5 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-glass-outer)] p-0.5 sm:order-none sm:w-auto"
@@ -206,7 +223,11 @@ export const TopCommandIsland: React.FC<TopCommandIslandProps> = ({
                       className="absolute inset-0 rounded-[10px] border border-[var(--kg-sky-rim)] bg-[var(--kg-sky-soft)]"
                     />
                   )}
-                  <Icon className={`relative h-3.5 w-3.5 ${active ? 'text-[var(--kg-sky)]' : ''}`} />
+                  <Icon
+                    className={`relative h-3.5 w-3.5 ${
+                      active ? 'text-[var(--kg-sky)]' : ''
+                    }`}
+                  />
                   <span className="relative hidden md:inline">{tab.label}</span>
                   <span className="relative md:hidden">{tab.short}</span>
                 </button>
@@ -214,20 +235,8 @@ export const TopCommandIsland: React.FC<TopCommandIslandProps> = ({
             })}
           </nav>
 
-          {/* Right: HUD Rate, REC, Events, Theme Toggle */}
+          {/* Right: Compact REC, Events, Theme */}
           <div className="flex items-center gap-1.5">
-            {/* Calm Telemetry Display Rate */}
-            <button
-              onClick={onCycleDisplayHz}
-              title="Cycle HUD telemetry refresh rate (1 Hz calm / 2 Hz balanced / 4 Hz fast)"
-              aria-label="Cycle HUD refresh rate"
-              className="kg-btn hidden cursor-pointer items-center gap-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-glass-solid)] px-2 py-1.5 font-mono text-[10px] font-semibold tabular-nums text-[var(--kg-sub)] hover:border-[var(--kg-sky-rim)] hover:text-[var(--kg-text)] sm:flex"
-            >
-              <Gauge className="h-3 w-3 text-[var(--kg-sky)]" />
-              <span>{displayHz}Hz</span>
-            </button>
-
-            {/* Recording Button + Optional Tag Popover */}
             <div ref={popoverRef} className="relative">
               <button
                 disabled={busy || !wsConnected || !obs.clickhouse_connected}
@@ -237,7 +246,7 @@ export const TopCommandIsland: React.FC<TopCommandIslandProps> = ({
                     ? 'ClickHouse offline'
                     : isRecording
                     ? 'Stop recording session'
-                    : 'Start recording session'
+                    : 'Record ClickHouse experiment with metadata'
                 }
                 className={`kg-btn flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[10.5px] font-semibold tabular-nums disabled:cursor-not-allowed disabled:opacity-40 ${
                   isRecording
@@ -260,22 +269,45 @@ export const TopCommandIsland: React.FC<TopCommandIslandProps> = ({
 
               {recOpen && !isRecording && (
                 <form
-                  onSubmit={(e) => void handleStartWithTag(e)}
-                  className="kg-shell absolute right-0 top-[calc(100%+10px)] z-40 w-64"
+                  onSubmit={(e) => void handleStartWithMeta(e)}
+                  className="kg-shell absolute right-0 top-[calc(100%+10px)] z-40 w-72"
                 >
-                  <div className="kg-core space-y-2.5 p-3">
+                  <div className="kg-core space-y-2 p-3">
                     <div className="text-[11px] font-semibold text-[var(--kg-text)]">
-                      Record ClickHouse session
+                      Record Experiment Run
                     </div>
                     <input
                       type="text"
                       value={sessionName}
                       onChange={(e) => setSessionName(e.target.value)}
-                      placeholder="Session tag (optional)..."
+                      placeholder="Experiment name..."
                       autoFocus
                       className="w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-glass-solid)] px-2.5 py-1.5 text-xs text-[var(--kg-text)] placeholder-[var(--kg-muted)] focus:border-[var(--kg-sky)] focus:outline-none"
                     />
-                    <div className="flex items-center justify-end gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="text"
+                        value={environment}
+                        onChange={(e) => setEnvironment(e.target.value)}
+                        placeholder="Lab / room..."
+                        className="rounded-lg border border-[var(--kg-border)] bg-[var(--kg-glass-solid)] px-2 py-1 text-[11px] text-[var(--kg-text)] placeholder-[var(--kg-muted)] focus:border-[var(--kg-sky)] focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={wifiChannel}
+                        onChange={(e) => setWifiChannel(e.target.value)}
+                        placeholder="Wi-Fi ch..."
+                        className="rounded-lg border border-[var(--kg-border)] bg-[var(--kg-glass-solid)] px-2 py-1 text-[11px] text-[var(--kg-text)] placeholder-[var(--kg-muted)] focus:border-[var(--kg-sky)] focus:outline-none"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={tagsRaw}
+                      onChange={(e) => setTagsRaw(e.target.value)}
+                      placeholder="Tags (comma-separated, e.g. baseline, 20hz)"
+                      className="w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-glass-solid)] px-2.5 py-1 text-[11px] text-[var(--kg-text)] placeholder-[var(--kg-muted)] focus:border-[var(--kg-sky)] focus:outline-none"
+                    />
+                    <div className="flex items-center justify-end gap-1.5 pt-1">
                       <button
                         type="button"
                         onClick={() => setRecOpen(false)}
@@ -296,18 +328,16 @@ export const TopCommandIsland: React.FC<TopCommandIslandProps> = ({
               )}
             </div>
 
-            {/* Events Button */}
             <button
               onClick={onToggleEventLog}
               aria-label="Toggle event timeline"
-              className={`kg-btn flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
+              className={`kg-btn flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
                 eventLogOpen
                   ? 'border-[var(--kg-sky-rim)] bg-[var(--kg-sky-soft)] text-[var(--kg-sky)]'
                   : 'border-[var(--kg-border)] bg-[var(--kg-glass-solid)] text-[var(--kg-sub)] hover:border-[var(--kg-sky-rim)] hover:text-[var(--kg-text)]'
               }`}
             >
               <Terminal className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">Events</span>
               <span
                 className={`rounded px-1.5 py-[1px] font-mono text-[10px] font-semibold tabular-nums ${
                   alertCount > 0
@@ -319,7 +349,6 @@ export const TopCommandIsland: React.FC<TopCommandIslandProps> = ({
               </span>
             </button>
 
-            {/* Theme Toggle */}
             <button
               onClick={onToggleTheme}
               title={
@@ -328,16 +357,13 @@ export const TopCommandIsland: React.FC<TopCommandIslandProps> = ({
                   : 'Switch to Obsidian Dark'
               }
               aria-label="Toggle color theme"
-              className="kg-btn flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-glass-solid)] px-2 py-1.5 text-[var(--kg-sub)] hover:border-[var(--kg-sky-rim)] hover:text-[var(--kg-text)]"
+              className="kg-btn flex cursor-pointer items-center justify-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-glass-solid)] p-1.5 text-[var(--kg-sub)] hover:border-[var(--kg-sky-rim)] hover:text-[var(--kg-text)]"
             >
               {theme === 'dark' ? (
                 <Sun className="h-3.5 w-3.5 text-amber-300" />
               ) : (
                 <Moon className="h-3.5 w-3.5 text-sky-600" />
               )}
-              <span className="hidden text-[11px] font-medium xl:inline">
-                {theme === 'dark' ? 'Ice Light' : 'Obsidian'}
-              </span>
             </button>
           </div>
         </div>

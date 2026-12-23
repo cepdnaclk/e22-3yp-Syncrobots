@@ -1,12 +1,14 @@
 import React from 'react';
 import {
   Box,
+  Gauge,
   Grid2X2,
   Radar,
   Square,
   Tag,
   Waves,
 } from 'lucide-react';
+import type { DisplayHz } from '../hooks/useTelemetryStream';
 import type { LabelMode } from './three/RobotMesh3D';
 import type { CameraPreset } from './three/SwarmArena3D';
 
@@ -21,6 +23,10 @@ interface SpatialControlDockProps {
   onCycleLabelMode: () => void;
   arenaMode: '3d' | '2d';
   onToggleArenaMode: () => void;
+  displayHz: DisplayHz;
+  onCycleDisplayHz: () => void;
+  p99Ms: number;
+  pktPerSec: number;
   isReplay: boolean;
   replayPct: number;
   onStopReplay: () => Promise<void>;
@@ -44,6 +50,10 @@ export const SpatialControlDock: React.FC<SpatialControlDockProps> = ({
   onCycleLabelMode,
   arenaMode,
   onToggleArenaMode,
+  displayHz,
+  onCycleDisplayHz,
+  p99Ms,
+  pktPerSec,
   isReplay,
   replayPct,
   onStopReplay,
@@ -138,6 +148,24 @@ export const SpatialControlDock: React.FC<SpatialControlDockProps> = ({
               </>
             )}
           </button>
+
+          <button
+            onClick={onCycleDisplayHz}
+            title="Cycle HUD telemetry refresh rate (1 Hz calm / 2 Hz balanced / 4 Hz fast)"
+            className="kg-btn flex cursor-pointer items-center gap-1 rounded-lg border border-transparent px-2 py-1 font-mono text-[10px] font-semibold tabular-nums text-[var(--kg-sub)] hover:border-[var(--kg-border)] hover:text-[var(--kg-text)]"
+          >
+            <Gauge className="h-3.5 w-3.5 text-[var(--kg-sky)]" />
+            <span>{displayHz}Hz</span>
+          </button>
+
+          <div className="hidden items-center gap-2 border-l border-[var(--kg-border)] pl-2 font-mono text-[10px] tabular-nums text-[var(--kg-muted)] md:flex">
+            <span>
+              p99 <strong className="text-[var(--kg-sky)]">{p99Ms.toFixed(1)}ms</strong>
+            </span>
+            <span>
+              <strong className="text-[var(--kg-ok)]">{pktPerSec.toFixed(0)}</strong>/s
+            </span>
+          </div>
 
           {isReplay && (
             <>
